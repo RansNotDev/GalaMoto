@@ -63,3 +63,20 @@ Download the Philippines GeoPackage from https://download.geofabrik.de/asia/phil
     python tool/metro.py path/to/philippines.gpkg assets/metro.bin
 
 The converter creates a length-prefixed JSON index and compressed cells of 0.01 degrees. A street name maps to one approximate point. Only the nearby cells are decompressed by the ride view. lib/trip_router.dart checks each journey across all legs. lib/ride_view.dart keeps synthetic simulation coordinates separate from GPS.
+
+## Regional offline maps (0.2.1)
+
+Open Plan or Settings and select Offline maps. Metro Manila is bundled. Install Bulacan and CALABARZON separately. To import, copy a .gmap into Android Downloads and choose Import file on the corresponding card. To download from Windows over authorized USB debugging, run the following in the project and leave it running while downloading.
+
+    python tool/serve_maps.py "C:\path\to\folder-containing-gmap-files"
+
+Press Ctrl+C to disconnect. The helper binds only to loopback and forwards port 18745 over adb. No public server or billing account is needed. File size and SHA-256 must match the catalog pinned in the installed app. Replacements require an updated app catalog. Removal preserves personal data. Maps are public geographic data shared across accounts on the device.
+
+The regional packs are rectangular road extracts with overlapping edges. Coverage depends on OpenStreetMap. Street pins are samples, and some names repeat. The home preview still shows Rizal Park. Search streets or use the GPS ride view to see other areas. These files do not certify turn or expressway access.
+
+Source for both .gmap files is the 23 December 2026 Philippines extract from Geofabrik. Both are derived databases under ODbL 1.0 with the same attribution and licence links as metro.bin. Rebuild using the extracted GeoPackage.
+
+    python tool/metro.py philippines.gpkg bulacan.gmap bulacan
+    python tool/metro.py philippines.gpkg calabarzon.gmap calabarzon
+
+Set GALAMOTO_PACKS to the folder containing both .gmap files to include regional coverage and integrity tests in flutter test.

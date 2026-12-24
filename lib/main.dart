@@ -1,3 +1,5 @@
+import 'maps.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -520,7 +522,7 @@ class _DashboardState extends State<Dashboard> {
       final area = await widget.area;
       final here = (lat: p.latitude, lon: p.longitude);
       if (area.metro.covers(here) && mounted) {
-        status = 'Metro Manila · Offline location';
+        status = 'Offline location';
         await Navigator.push<void>(
           context,
           MaterialPageRoute(
@@ -869,7 +871,7 @@ class _DashboardState extends State<Dashboard> {
   Future<void> pickStop(OfflineArea area) async {
     final names = {
       ...area.streets.names.keys,
-      ...area.metro.streets.keys,
+      ...area.metro.streetNames,
     }.toList()..sort();
     var filter = '';
     final selected = await showModalBottomSheet<String>(
@@ -894,7 +896,7 @@ class _DashboardState extends State<Dashboard> {
                       child: TextField(
                         autofocus: true,
                         decoration: const InputDecoration(
-                          hintText: 'Search Metro Manila streets',
+                          hintText: 'Search downloaded streets',
                         ),
                         onChanged: (s) => refresh(() => filter = s),
                       ),
@@ -1173,7 +1175,17 @@ class _DashboardState extends State<Dashboard> {
     );
   }
 
+  Future<void> maps() async {
+    final area = await widget.area;
+    if (!mounted) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => MapDownloads(area.metro)),
+    );
+  }
+
   List<Widget> navigation(OfflineArea area) => [
+    action('Offline maps', Icons.download_for_offline_outlined, maps),
     action('Test offline navigation', Icons.route, simulate),
     const Text(
       'Stationary demo · Fictional streets, turn prompts and rerouting.',
@@ -1321,6 +1333,7 @@ class _DashboardState extends State<Dashboard> {
       ),
   ];
   List<Widget> settings() => [
+    action('Offline maps', Icons.download_for_offline_outlined, maps),
     title('Ride preferences'),
     setting('Recording', 'recording', ['Off', 'Summary', 'Full']),
     setting('Language preview', 'language', [

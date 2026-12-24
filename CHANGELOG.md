@@ -1,5 +1,10 @@
 # GalaMoto for Android
 
+## 0.2.1 · Regional maps
+
+- Open Offline maps from Plan or Settings to download from a USB-connected PC, import or remove Bulacan and CALABARZON packs.
+- Verify each file before installation and on restart. Show region names in search and share coverage across the ride view and fuel station previews.
+
 ## 0.2.0 · Offline ride test
 
 - Start ride opens a full-screen heading-up view with an optional north-up compass, ride timer, estimated range, speed, recent trail, zoom and GPS warnings. Foreground only.

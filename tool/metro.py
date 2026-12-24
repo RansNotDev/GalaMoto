@@ -7,7 +7,14 @@ from collections import defaultdict
 from pathlib import Path
 
 # Independent compressed cells allow offline rendering without loading every street.
-west, south, east, north = 120.90, 14.32, 121.24, 14.88
+regions = {
+    'metro': (120.90, 14.32, 121.24, 14.88),
+    'bulacan': (120.50, 14.63, 121.40, 15.40),
+    'calabarzon': (120.40, 13.10, 123.05, 15.10),
+}
+region = sys.argv[3] if len(sys.argv)>3 else 'metro'
+west, south, east, north = regions[region]
+left, bottom, right, top = [round(n*100) for n in regions[region]]
 db = sqlite3.connect(Path(sys.argv[1]).resolve().as_uri() + '?mode=ro', uri=True)
 cells = defaultdict(list)
 names = {}
@@ -44,12 +51,12 @@ for kind,name,blob in rows('roads'):
         x,y=coords[0]
         if not (west-.03<x<east+.03 and south-.03<y<north+.03):continue
         coords=[(round(x*100000),round(y*100000)) for x,y in coords]
-        if name and levels[base]>0:
-            names.setdefault(name,coords[len(coords)//2])
         tile=None
         for a,b in zip(coords,coords[1:]):
             key=((a[0]+b[0])//2000,(a[1]+b[1])//2000)
-            if not (west*100<=key[0]<east*100 and south*100<=key[1]<north*100): continue
+            if not (left<=key[0]<right and bottom<=key[1]<top): continue
+            if name and levels[base]>0:
+                names.setdefault(name,[(a[0]+b[0])//2,(a[1]+b[1])//2])
             if key!=tile:
                 line=[levels[base],name or '',*a]
                 cells[key].append(line)
@@ -71,7 +78,7 @@ assert len(cells)>100 and len(names)>1000
 index={}
 payload=bytearray()
 for (x,y),lines in cells.items():
-    block=gzip.compress(json.dumps(lines,separators=(',',':')).encode(),compresslevel=4)
+    block=gzip.compress(json.dumps(lines,separators=(',',':')).encode(),compresslevel=4,mtime=0)
     index[f'{x},{y}']=[len(payload),len(block)]
     payload.extend(block)
 header=json.dumps(dict(index=index,stations=fuel,streets=names,bounds=[west,south,east,north]),separators=(',',':')).encode()

@@ -1,3 +1,5 @@
+import 'maps.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -68,7 +70,7 @@ class OfflineArea {
     return OfflineArea(
       style,
       StreetGraph()..importManila(ways),
-      await Metro.load(),
+      await loadMaps(),
     );
   }
 }

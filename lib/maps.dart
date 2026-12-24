@@ -1,0 +1,237 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:cryptography/cryptography.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'metro.dart';
+import 'regions.dart';
+
+Future<File> mapFile(Region r) async =>
+    File('${(await getApplicationSupportDirectory()).path}/${r.id}.gmap');
+
+Future<Metro> checkedMap((Region, Uint8List) input) async {
+  final (r, bytes) = input;
+  if (bytes.length != r.size ||
+      (await Sha256().hash(bytes)).bytes
+              .map((n) => n.toRadixString(16).padLeft(2, '0'))
+              .join() !=
+          r.digest) {
+    throw const FormatException(
+      'File mismatch. Choose the matching GalaMoto map for this version.',
+    );
+  }
+  return Metro.decode(bytes);
+}
+
+Future<Metro> loadMaps() async {
+  final atlas = await Metro.load();
+  for (final r in regions) {
+    try {
+      final f = await mapFile(r);
+      if (await f.exists() && await f.length() == r.size) {
+        atlas.layers[r.name] = await compute(checkedMap, (
+          r,
+          await f.readAsBytes(),
+        ));
+      }
+    } on FileSystemException {
+      continue;
+    } on FormatException {
+      continue;
+    }
+  }
+  return atlas;
+}
+
+class MapDownloads extends StatefulWidget {
+  final Metro atlas;
+  const MapDownloads(this.atlas, {super.key});
+  @override
+  State<MapDownloads> createState() => _Downloads();
+}
+
+class _Downloads extends State<MapDownloads> {
+  Region? busy;
+  double? progress;
+  String? error;
+  Future<void> install(Region r, bool usb) async {
+    setState(() {
+      busy = r;
+      progress = null;
+      error = null;
+    });
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    try {
+      Uint8List bytes;
+      if (usb) {
+        final req = await client.getUrl(
+          Uri.parse('http://127.0.0.1:18745/${r.id}.gmap'),
+        );
+        req.followRedirects = false;
+        final res = await req.close().timeout(const Duration(seconds: 6));
+        if (res.statusCode != 200 || res.contentLength != r.size) {
+          throw const FormatException('Wrong pack version on PC.');
+        }
+        final buffer = BytesBuilder(copy: false);
+        await for (final chunk in res.timeout(const Duration(seconds: 8))) {
+          buffer.add(chunk);
+          if (buffer.length > r.size) {
+            throw const FormatException('Invalid map size.');
+          }
+          if (mounted) setState(() => progress = buffer.length / r.size);
+        }
+        bytes = buffer.takeBytes();
+      } else {
+        final f = await FilePicker.pickFile();
+        if (f == null) return;
+        if (await f.length() != r.size) {
+          throw FormatException('Select ${r.id}.gmap for this app version.');
+        }
+        bytes = await f.readAsBytes();
+      }
+      final layer = await compute(checkedMap, (r, bytes));
+      final dest = await mapFile(r);
+      final temp = File('${dest.path}.part');
+      try {
+        await temp.writeAsBytes(bytes, flush: true);
+        await temp.rename(dest.path);
+      } finally {
+        if (await temp.exists()) await temp.delete();
+      }
+      widget.atlas.layers[r.name] = layer;
+    } on FormatException catch (e) {
+      error = e.message;
+    } on FileSystemException {
+      error = 'Check available storage and file access.';
+    } catch (_) {
+      error = usb
+          ? 'Connect the PC and run tool/serve_maps.py, or import the .gmap file.'
+          : 'Unable to import. Check the selected file.';
+    } finally {
+      client.close(force: true);
+      if (mounted) setState(() => busy = null);
+    }
+  }
+
+  Future<void> remove(Region r) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Remove ${r.name}?'),
+        content: const Text('Saved trips and photos will stay on this phone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    setState(() {
+      busy = r;
+      error = null;
+    });
+    try {
+      final file = await mapFile(r);
+      if (await file.exists()) await file.delete();
+      widget.atlas.layers.remove(r.name);
+    } on FileSystemException {
+      error = 'Could not remove map.';
+    } finally {
+      if (mounted) setState(() => busy = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: busy == null,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('Offline maps')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const Text(
+              'Roads, street search and fuel stations. Turn guidance stays locked on unverified roads.',
+            ),
+            const SizedBox(height: 12),
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.offline_pin),
+              title: Text('Metro Manila'),
+              subtitle: Text('Built in · 6.9 MB · Available offline'),
+            ),
+            for (final r in regions)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        r.name,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      Text(
+                        '${r.detail} · ${(r.size / 1e6).toStringAsFixed(1)} MB',
+                      ),
+                      const SizedBox(height: 8),
+                      if (widget.atlas.layers.containsKey(r.name)) ...[
+                        const Text('✓ Available offline'),
+                        TextButton(
+                          onPressed: busy == null ? () => remove(r) : null,
+                          child: const Text('Remove map'),
+                        ),
+                      ] else if (busy == r)
+                        LinearProgressIndicator(value: progress)
+                      else
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: busy == null
+                                  ? () => install(r, true)
+                                  : null,
+                              icon: const Icon(Icons.download),
+                              label: const Text('Download via USB'),
+                            ),
+                            TextButton(
+                              onPressed: busy == null
+                                  ? () => install(r, false)
+                                  : null,
+                              child: const Text('Import file'),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            if (error != null)
+              Text(
+                error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            const SizedBox(height: 10),
+            const Text(
+              'Connect your PC with the GalaMoto map tool running, or import a saved .gmap file. No mobile data required.',
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              '© OpenStreetMap contributors · Geofabrik · ODbL 1.0\nopenstreetmap.org/copyright',
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}

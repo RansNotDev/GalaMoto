@@ -15,6 +15,16 @@ class Metro {
   final List<Station> stations;
   final Uint8List payload;
   Metro(this.index, this.streets, this.stations, this.payload);
+  final Map<String, Metro> layers = {};
+  Iterable<String> get streetNames sync* {
+    yield* streets.keys;
+    for (final entry in layers.entries) {
+      for (final name in entry.value.streets.keys) {
+        yield '$name · ${entry.key}';
+      }
+    }
+  }
+
   static Future<Metro> load() async {
     final data = await rootBundle.load('assets/metro.bin');
     return compute(
@@ -44,17 +54,28 @@ class Metro {
   }
 
   Point? point(String name) {
+    for (final entry in layers.entries) {
+      final suffix = ' · ${entry.key}';
+      if (name.endsWith(suffix)) {
+        return entry.value.point(
+          name.substring(0, name.length - suffix.length),
+        );
+      }
+    }
     final pair = streets[name];
     if (pair == null) return null;
     return (lat: pair[1] / 100000 as double, lon: pair[0] / 100000 as double);
   }
 
   String cell(Point p) => '${(p.lon * 100).floor()},${(p.lat * 100).floor()}';
-  bool covers(Point p) => index.containsKey(cell(p));
+  bool covers(Point p) =>
+      index.containsKey(cell(p)) ||
+      layers.values.any((layer) => layer.covers(p));
   List<Station> nearby(Point p) {
-    final near = stations
-        .where((item) => distance(item.point, p) < 2500)
-        .toList();
+    final near = {
+      ...stations,
+      for (final layer in layers.values) ...layer.stations,
+    }.where((item) => distance(item.point, p) < 2500).toList();
     near.sort((a, b) => distance(a.point, p).compareTo(distance(b.point, p)));
     return near;
   }
@@ -64,11 +85,22 @@ class Metro {
     final x = (p.lon * 100).floor(), y = (p.lat * 100).floor();
     for (int i = x - 1; i <= x + 1; i++) {
       for (int j = y - 1; j <= y + 1; j++) {
-        final bounds = index['$i,$j'];
+        final key = '$i,$j';
+        final source = index.containsKey(key)
+            ? this
+            : layers.values.firstWhere(
+                (l) => l.index.containsKey(key),
+                orElse: () => this,
+              );
+        final bounds = source.index[key];
         if (bounds == null) continue;
         final offset = bounds[0] as int;
         final length = bounds[1] as int;
-        final tile = Uint8List.sublistView(payload, offset, offset + length);
+        final tile = Uint8List.sublistView(
+          source.payload,
+          offset,
+          offset + length,
+        );
         lines.addAll(
           (jsonDecode(utf8.decode(gzip.decode(tile))) as List)
               .cast<List<dynamic>>(),
