@@ -1,0 +1,37 @@
+name: galamoto
+description: "Offline motorcycle travel companion for the Philippines."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  archive: ^4.8.0
+  collection: ^1.19.1
+  cryptography: ^2.9.0
+  file_picker: ^13.6.3
+  firebase_auth: ^7.2.0
+  firebase_core: ^5.3.0
+  flutter:
+    sdk: flutter
+  flutter_tts: ^4.2.5
+  geolocator: 14.2.0
+  google_sign_in: ^7.2.0
+  image_picker: ^1.2.4
+  local_auth: ^3.0.4
+  maplibre_gl: 0.28.1
+  material_ui: ^1.1.0
+  path_provider: ^2.1.7
+  wakelock_plus: ^1.8.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/manila.json
+
