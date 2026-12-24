@@ -1,5 +1,13 @@
 # GalaMoto for Android
 
+## 0.2.0 · Offline ride test
+
+- Start ride opens a full-screen heading-up view with an optional north-up compass, ride timer, estimated range, speed, recent trail, zoom and GPS warnings. Foreground only.
+- Bundled a Metro Manila street index and mapped fuel stops. The home preview still shows Rizal Park. Use the location button or Plan to see other areas.
+- Plan → Test offline navigation runs a fictional offline course. Miss turn calculates a replacement path locally. The simulation does not affect your motorcycle.
+- Unverified streets remain blocked for live guidance. Street names can repeat and search returns a representative location.
+- Added map coverage, turn restrictions, simulated navigation and small-screen checks. All 14 tests passed.
+
 ## 0.1.1 · Local test build
 
 - Simplified adding and editing motorcycles to Brand and Model.

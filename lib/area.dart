@@ -3,11 +3,14 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import 'routing.dart';
+import 'metro.dart';
 
 class OfflineArea {
   final String style;
   final StreetGraph streets;
-  OfflineArea(this.style, this.streets);
+  final Metro metro;
+  final Reviews? reviews;
+  OfflineArea(this.style, this.streets, this.metro, {this.reviews});
   static Future<OfflineArea> load() async {
     final raw = await rootBundle.loadString('assets/manila.json');
     final ways = jsonDecode(raw)['elements'] as List;
@@ -62,6 +65,10 @@ class OfflineArea {
         },
       ],
     });
-    return OfflineArea(style, StreetGraph()..importManila(ways));
+    return OfflineArea(
+      style,
+      StreetGraph()..importManila(ways),
+      await Metro.load(),
+    );
   }
 }

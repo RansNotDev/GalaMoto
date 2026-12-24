@@ -1,7 +1,7 @@
 name: galamoto
 description: "Offline motorcycle travel companion for the Philippines."
 publish_to: 'none'
-version: 0.1.1+2
+version: 0.2.0+3
 
 environment:
   sdk: ^3.14.4
@@ -34,4 +34,5 @@ flutter:
   uses-material-design: true
   assets:
     - assets/manila.json
+    - assets/metro.bin
 

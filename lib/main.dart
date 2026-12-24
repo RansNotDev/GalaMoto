@@ -12,6 +12,9 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'account.dart';
 import 'area.dart';
+import 'ride_view.dart';
+import 'trip_router.dart';
+import 'routing.dart' as routing;
 import 'backup.dart';
 import 'lookup.dart';
 import 'bike_dialog.dart';
@@ -175,6 +178,46 @@ class _DashboardState extends State<Dashboard> {
   double speed = 0, km = 0;
   DateTime? started;
   bool get riding => started != null;
+  bool simulation = false;
+  Timer? watchdog;
+  DateTime? lastGood;
+  bool outside = false;
+  OfflineArea? rideArea;
+
+  void lostFix() {
+    if (!mounted || !riding || simulation) return;
+    setState(() {
+      speed = 0;
+      moving = false;
+      last = null;
+      status = 'GPS lost · Distance paused';
+    });
+  }
+
+  Future<void> simulate() async {
+    rideArea = await widget.area;
+    simulation = true;
+    started = DateTime.now();
+    mapReady = false;
+  }
+
+  Future<void> finishRide() async {
+    if (simulation) {
+      await speech.stop();
+      simulation = false;
+      started = null;
+    } else {
+      await end();
+    }
+    mapReady = false;
+  }
+
+  void demoSpeak(String text) {
+    if (prefs['voice'] != false) {
+      unawaited(announce(text, text, text));
+    }
+  }
+
   String get recording => prefs['recording'] ?? 'Off';
   String get language => prefs['language'] ?? 'Automatic';
   String phrase(String en, String fil, String mix) {
@@ -187,6 +230,7 @@ class _DashboardState extends State<Dashboard> {
 
   @override
   void dispose() {
+    watchdog?.cancel();
     gps?.cancel();
     speech.stop();
     WakelockPlus.disable();
@@ -473,6 +517,22 @@ class _DashboardState extends State<Dashboard> {
         p.latitude > 14.593 ||
         p.longitude < 120.969 ||
         p.longitude > 120.992) {
+      final area = await widget.area;
+      final here = (lat: p.latitude, lon: p.longitude);
+      if (area.metro.covers(here) && mounted) {
+        status = 'Metro Manila · Offline location';
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => StreetPreview(
+              atlas: area.metro,
+              center: here,
+              title: 'Your location',
+            ),
+          ),
+        );
+        return;
+      }
       status = 'Outside the downloaded area. Guidance unavailable.';
       return;
     }
@@ -493,18 +553,25 @@ class _DashboardState extends State<Dashboard> {
 
   Future<void> announce(String en, String fil, String mix) async {
     if (prefs['voice'] == false) return;
-    final choice = prefs['voiceLanguage'] ?? language;
+    final choice =
+        prefs['voiceLanguage'] == null || prefs['voiceLanguage'] == 'Automatic'
+        ? language
+        : prefs['voiceLanguage'];
     final filipino = ['Filipino', 'Taglish', 'fil', 'tl'].contains(choice);
     final locale = filipino ? 'fil-PH' : 'en-US';
-    if (await speech.isLanguageAvailable(locale) == true) {
-      await speech.setLanguage(locale);
-      await speech.speak(
-        choice == 'Taglish'
-            ? mix
-            : filipino
-            ? fil
-            : en,
-      );
+    try {
+      if (await speech.isLanguageAvailable(locale) == true) {
+        await speech.setLanguage(locale);
+        await speech.speak(
+          choice == 'Taglish'
+              ? mix
+              : filipino
+              ? fil
+              : en,
+        );
+      }
+    } on Exception {
+      message('Voice unavailable. Check offline voices in Android settings.');
     }
   }
 
@@ -514,7 +581,19 @@ class _DashboardState extends State<Dashboard> {
       message('Enable location to measure your ride.');
       return;
     }
-    await WakelockPlus.toggle(enable: prefs['awake'] == true);
+    rideArea = await widget.area;
+    await WakelockPlus.toggle(enable: prefs['awake'] != false);
+    mapReady = false;
+    moving = false;
+    outside = false;
+    lastGood = DateTime.now();
+    watchdog = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (lastGood != null &&
+          DateTime.now().difference(lastGood!).inSeconds > 12 &&
+          status != 'GPS lost · Distance paused') {
+        lostFix();
+      }
+    });
     started = DateTime.now();
     km = 0;
     speed = 0;
@@ -544,7 +623,14 @@ class _DashboardState extends State<Dashboard> {
   }
 
   void updateRide(Position p) {
-    if (!mounted || !riding) return;
+    if (!mounted || !riding || simulation) return;
+    if (DateTime.now().difference(p.timestamp).inSeconds.abs() > 12 ||
+        !p.latitude.isFinite ||
+        !p.longitude.isFinite) {
+      lostFix();
+      return;
+    }
+    if (last != null && !p.timestamp.isAfter(last!.timestamp)) return;
     if (!p.accuracy.isFinite || p.accuracy <= 0 || p.accuracy > 30) {
       setState(() {
         last = null;
@@ -554,6 +640,21 @@ class _DashboardState extends State<Dashboard> {
       });
       return;
     }
+    lastGood = DateTime.now();
+    final nowOutside = !rideArea!.metro.covers((
+      lat: p.latitude,
+      lon: p.longitude,
+    ));
+    if (nowOutside && !outside) {
+      unawaited(
+        announce(
+          'Outside offline map. No guidance.',
+          'Labas sa mapa. Walang gabay.',
+          'Outside the map. Walang guidance.',
+        ),
+      );
+    }
+    outside = nowOutside;
     final previous = last;
     speed = p.speed.isFinite && p.speed > 0 ? p.speed * 3.6 : 0;
     moving = speed > 5;
@@ -568,7 +669,13 @@ class _DashboardState extends State<Dashboard> {
       );
       if (dt > 0 && dt < 16 && meters / dt < 60 && meters > 2 && moving) {
         km += meters / 1000;
-        if (recording == 'Full') track.add([p.latitude, p.longitude]);
+        if (track.isEmpty) {
+          track.add([previous.latitude, previous.longitude]);
+        }
+        track.add([p.latitude, p.longitude]);
+        if (recording != 'Full' && track.length > 200) {
+          track.removeAt(0);
+        }
       }
     }
     last = p;
@@ -592,6 +699,7 @@ class _DashboardState extends State<Dashboard> {
 
   Future<void> end() async {
     if (moving || !riding) return;
+    watchdog?.cancel();
     await gps?.cancel();
     gps = null;
     await WakelockPlus.disable();
@@ -759,7 +867,10 @@ class _DashboardState extends State<Dashboard> {
   }
 
   Future<void> pickStop(OfflineArea area) async {
-    final names = area.streets.names.keys.toList()..sort();
+    final names = {
+      ...area.streets.names.keys,
+      ...area.metro.streets.keys,
+    }.toList()..sort();
     var filter = '';
     final selected = await showModalBottomSheet<String>(
       context: context,
@@ -783,7 +894,7 @@ class _DashboardState extends State<Dashboard> {
                       child: TextField(
                         autofocus: true,
                         decoration: const InputDecoration(
-                          hintText: 'Search Manila streets',
+                          hintText: 'Search Metro Manila streets',
                         ),
                         onChanged: (s) => refresh(() => filter = s),
                       ),
@@ -807,7 +918,24 @@ class _DashboardState extends State<Dashboard> {
     );
     if (selected == null) return;
     stops.add(selected);
-    final node = area.streets.names[selected]!.first;
+    final points = area.streets.names[selected];
+    if (points == null) {
+      final target = area.metro.point(selected);
+      if (target != null && mounted) {
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => StreetPreview(
+              atlas: area.metro,
+              center: target,
+              title: selected,
+            ),
+          ),
+        );
+      }
+      return;
+    }
+    final node = points.first;
     final point = area.streets.points[node]!;
     final target = LatLng(point.lat, point.lon);
     await map?.animateCamera(CameraUpdate.newLatLngZoom(target, 16));
@@ -997,7 +1125,59 @@ class _DashboardState extends State<Dashboard> {
         label: const Text('Capture stop'),
       ),
   ];
+  Widget routeCheck(OfflineArea area) {
+    final graph = area.streets;
+    final nodes = <int>[];
+    for (final stop in stops) {
+      final choices = graph.names[stop];
+      if (choices == null || choices.isEmpty) {
+        return const Text(
+          'Map-only coverage. Turn restrictions unavailable for these stops.',
+        );
+      }
+      nodes.add(choices.first);
+    }
+    // The street extract has no trusted turn reviews. Never infer clearance.
+    final rules = area.reviews;
+    if (rules == null) {
+      final gap = List.generate(
+        nodes.length - 1,
+        (i) => routing.distance(
+          graph.points[nodes[i]]!,
+          graph.points[nodes[i + 1]]!,
+        ),
+      ).fold<double>(0, (a, b) => a + b);
+      return Text(
+        '${(gap / 1000).toStringAsFixed(2)} km straight-line between pins · No verified route',
+      );
+    }
+    final rider = routing.Rider((bike?.data['cc'] as num?)?.toInt() ?? 0);
+    final options = routing.Preference.values
+        .map(
+          (mode) => Journey.verified(
+            graph,
+            nodes,
+            rules,
+            rider,
+            preference: mode,
+            avoidHighways: prefs['highways'] != false,
+            avoidTolls: prefs['tolls'] != false,
+          ),
+        )
+        .whereType<Journey>()
+        .toList();
+    return Text(
+      options.isEmpty
+          ? 'No verified route for these stops'
+          : '${options.length} verified routes',
+    );
+  }
+
   List<Widget> navigation(OfflineArea area) => [
+    action('Test offline navigation', Icons.route, simulate),
+    const Text(
+      'Stationary demo · Fictional streets, turn prompts and rerouting.',
+    ),
     title('Plan a ride'),
     const Text(
       'Guidance blocked · Unverified roads and turns. Street pins are approximate. No verified station coverage.',
@@ -1025,6 +1205,7 @@ class _DashboardState extends State<Dashboard> {
         ),
       ),
     action('Search streets', Icons.search, () => pickStop(area)),
+    if (stops.length >= 2) routeCheck(area),
     if (stops.isNotEmpty) ...[
       TextButton(
         onPressed: () => setState(() => stops.add(stops.first)),
@@ -1155,7 +1336,8 @@ class _DashboardState extends State<Dashboard> {
       'Taglish',
     ]),
     toggle('Voice reminders', 'voice', initial: true),
-    toggle('Keep screen on during rides', 'awake'),
+    toggle('Keep screen on during rides', 'awake', initial: true),
+    toggle('Night map during evening rides', 'nightMap', initial: true),
     toggle('Avoid highways', 'highways', initial: true),
     toggle('Avoid tolls', 'tolls', initial: true),
     toggle('Online motorcycle lookup', 'lookup', initial: true),
@@ -1177,6 +1359,27 @@ class _DashboardState extends State<Dashboard> {
   ];
   @override
   Widget build(BuildContext context) {
+    if (riding) {
+      final hour = DateTime.now().hour;
+      final range = bike?.fuel?.usableKm;
+      return RideView(
+        atlas: rideArea!.metro,
+        fix: last == null ? null : (lat: last!.latitude, lon: last!.longitude),
+        heading: last?.heading ?? 0,
+        speed: speed,
+        km: km,
+        range: range == null ? null : range - km,
+        status: status,
+        moving: moving,
+        started: started!,
+        demo: simulation,
+        night: prefs['nightMap'] != false && (hour < 6 || hour >= 18),
+        trace: track,
+        finish: () => perform(finishRide),
+        speak: demoSpeak,
+        camera: last == null ? null : () => perform(photo),
+      );
+    }
     final showMap = tab < 2 || tab == 3 && memoriesMode == 1;
     return Scaffold(
       appBar: AppBar(

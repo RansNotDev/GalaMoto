@@ -37,7 +37,7 @@ Flutter widgets serve a similar role to React components. Dashboard uses setStat
 
 The bundled streets around Rizal Park were obtained from OpenStreetMap via Overpass on 2026-12-24. © OpenStreetMap contributors, ODbL 1.0. https://www.openstreetmap.org/copyright
 
-The sample contains no complete turn restrictions or signed road reviews. Street search uses approximate points. The 1,334 m test checks graph connectivity only. No route has been certified. A profile build with a local garage is for UI testing. Keep the app open during foreground GPS tests.
+The street packages contain no complete turn restrictions or signed road reviews. Street search uses approximate points. The 1,334 m test checks graph connectivity only. No route has been certified. A profile build with a local garage is for UI testing. Keep the app open during foreground GPS tests.
 
 
 ## Brand and model lookup
@@ -45,3 +45,21 @@ The sample contains no complete turn restrictions or signed road reviews. Street
 Adding a bike requires only brand and model. Reference values in lib/lookup.dart come from Honda Philippines and Suzuki Philippines. The source URLs are beside the catalog entries. The app may search the public English Wikipedia Action API when a catalog entry is incomplete. Disable online motorcycle lookup under Settings to use offline records only. Requests contain the model and brand. Online results require an exact normalized title and unambiguous metric infobox values. These reference estimates do not grant expressway access.
 
 Missing fields remain unknown. Use Check for specs in Garage to retry. A full refuel sets the remaining level only if capacity is known. Efficiency can be learned between two full refuels including all partial fills. Without a known tank, level, and efficiency, the app omits range estimates.
+
+
+## 0.2.0 ride and offline tests
+
+- Use Plan → Test offline navigation while parked. Check the distance, street name, arrow, ETA and route line. Miss turn runs a fresh search on the fictional grid. Exit demo returns to Plan without requesting location or saving a ride.
+- Start ride uses foreground GPS and the local display map. Stay on the app. The marker follows a usable GPS fix. A weak or stale fix pauses distance updates. Verify north-up, the night palette, zoom, speed and End ride while stationary.
+- Offline coverage extends from 120.90 to 121.24 east and 14.32 to 14.88 north, with gaps where no street data exists. The source snapshot is 2026-12-23. Fuel locations show straight-line proximity only. No hours, fuel availability, route reachability or legal road access can be inferred.
+- The test package has no signed restriction manifest. Offline routing is demonstrated only on synthetic streets. Never use demonstration directions to ride.
+
+### Preparing the Metro street package
+
+Data © OpenStreetMap contributors, available under ODbL 1.0 via Geofabrik. The derived metro.bin is also distributed under ODbL 1.0. See https://www.openstreetmap.org/copyright and https://opendatacommons.org/licenses/odbl/1-0/.
+
+Download the Philippines GeoPackage from https://download.geofabrik.de/asia/philippines.html and extract philippines.gpkg. In the project, run the following using Python 3 with SQLite.
+
+    python tool/metro.py path/to/philippines.gpkg assets/metro.bin
+
+The converter creates a length-prefixed JSON index and compressed cells of 0.01 degrees. A street name maps to one approximate point. Only the nearby cells are decompressed by the ride view. lib/trip_router.dart checks each journey across all legs. lib/ride_view.dart keeps synthetic simulation coordinates separate from GPS.
