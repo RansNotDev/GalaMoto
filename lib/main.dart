@@ -13,6 +13,8 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import 'account.dart';
 import 'area.dart';
 import 'backup.dart';
+import 'lookup.dart';
+import 'bike_dialog.dart';
 import 'fuel.dart';
 import 'garage.dart';
 
@@ -294,64 +296,132 @@ class _DashboardState extends State<Dashboard> {
     );
   }
 
+  bool get onlineLookup => prefs['lookup'] != false;
   Future<void> editBike([Bike? old]) async {
-    final d = old?.data ?? <String, dynamic>{};
-    final input = await form(
-      'Confirm your motorcycle',
-      {
-        'Model / year / variant': d['model'] ?? '',
-        'Nickname': d['nickname'] ?? '',
-        'Engine cc': '${d['cc'] ?? ''}',
-        'Tank L': '${d['tank'] ?? ''}',
-        'Fuel L': '${d['fuel'] ?? ''}',
-        'km/L': '${d['efficiency'] ?? ''}',
-        'Odometer km': '${d['km'] ?? 0}',
-        'Reserve unit': d['mode'] ?? 'percent',
-        'Reserve': '${d['reserve'] ?? 20}',
-      },
-      choices: {'Reserve unit': Reserve.values.map((e) => e.name).toList()},
-      numbers: {
-        'Engine cc',
-        'Tank L',
-        'Fuel L',
-        'km/L',
-        'Odometer km',
-        'Reserve',
-      },
+    final input = await showDialog<({String brand, String model})>(
+      context: context,
+      builder: (_) => BikeDialog(
+        brand: old?.data['brand'] ?? '',
+        model: old?.model ?? '',
+        online: onlineLookup,
+      ),
     );
     if (input == null) return;
-    final updated = <String, dynamic>{
-      ...d,
-      'id': old?.id ?? newId(),
-      'logs': old?.logs ?? [],
-      'model': input['Model / year / variant'],
-      'nickname': input['Nickname'],
-      'cc': int.parse(input['Engine cc']!),
-      'tank': double.parse(input['Tank L']!),
-      'fuel': double.parse(input['Fuel L']!),
-      'efficiency': double.parse(input['km/L']!),
-      'km': double.parse(input['Odometer km']!),
-      'mode': input['Reserve unit'],
-      'reserve': double.parse(input['Reserve']!),
+    final name = bikeName(input.brand, input.model);
+    final same = old != null && keyFor(old.label) == keyFor(name);
+    final data = <String, dynamic>{
+      'id': newId(),
+      'km': 0.0,
+      'reserve': 20.0,
+      'mode': 'percent',
+      'logs': <dynamic>[],
+      if (old != null) ...old.data,
+      'brand': input.brand,
+      'model': input.model,
     };
-    final item = Bike(updated);
-    if (item.model.isEmpty ||
-        updated['cc'] <= 0 ||
-        !item.km.isFinite ||
-        item.km < 0 ||
-        item.fuel.tank <= 0) {
-      throw const FormatException('Check motorcycle specifications.');
-    }
-    if (old == null) {
-      db.bikes.add(updated);
-    } else {
-      if (item.km != old.km || item.fuel.remaining != old.fuel.remaining) {
-        updated.remove('lastFull');
-        updated.remove('partial');
+    if (!same) {
+      for (final k in [
+        'cc',
+        'tank',
+        'efficiency',
+        'fuel',
+        'source',
+        'learned',
+        'lastFull',
+        'partial',
+      ]) {
+        data.remove(k);
       }
-      db.bikes[db.bikes.indexOf(d)] = updated;
+      data['reserve'] = 20.0;
+      data['mode'] = 'percent';
     }
-    db.state['active'] = item.id;
+    await fillSpecs(data);
+    final original = db.state['active'];
+    final index = old == null ? db.bikes.length : db.bikes.indexOf(old.data);
+    if (old == null) {
+      db.bikes.add(data);
+    } else {
+      db.bikes[index] = data;
+    }
+    db.state['active'] = data['id'];
+    try {
+      await db.save();
+    } catch (_) {
+      db.state['active'] = original;
+      if (old == null) {
+        db.bikes.removeAt(index);
+      } else {
+        db.bikes[index] = old.data;
+      }
+      rethrow;
+    }
+    message(
+      data['cc'] == null
+          ? 'Motorcycle saved. Some specs are unavailable.'
+          : '$name saved',
+    );
+  }
+
+  Future<void> fillSpecs(RecordMap data) async {
+    final specs = await findSpecs(Bike(data).label, online: onlineLookup);
+    for (final entry in specs.entries) {
+      data[entry.key] ??= entry.value;
+    }
+    if (data['tank'] != null &&
+        data['fuel'] != null &&
+        data['fuel'] > data['tank']) {
+      data['fuel'] = null;
+    }
+  }
+
+  Future<void> retrySpecs() async {
+    final current = bike!;
+    await fillSpecs(current.data);
+    await db.save();
+    message(
+      current.data['source'] == null
+          ? 'No exact match available. Your bike is saved.'
+          : 'Catalog checked',
+    );
+  }
+
+  Future<void> fuelOptions() async {
+    final b = bike!;
+    final fields = await form(
+      'Fuel settings',
+      {
+        'Current liters': b.data['fuel']?.toString() ?? '',
+        'Reserve unit': b.data['mode'],
+        'Reserve': b.data['reserve'].toString(),
+      },
+      numbers: {'Current liters', 'Reserve'},
+      choices: {'Reserve unit': Reserve.values.map((v) => v.name).toList()},
+    );
+    if (fields == null) return;
+    final reserve = double.tryParse(fields['Reserve']!);
+    final unit = fields['Reserve unit'];
+    final limit = switch (unit) {
+      'percent' => 100.0,
+      'liters' => b.tank ?? 0.0,
+      _ => (b.tank ?? 0) * (b.efficiency ?? 0),
+    };
+    if (reserve == null ||
+        !reserve.isFinite ||
+        reserve < 0 ||
+        reserve > limit) {
+      throw const FormatException(
+        'Choose a valid reserve. Use percent when specs are pending.',
+      );
+    }
+    if (fields['Current liters']!.isNotEmpty) {
+      final liters = double.tryParse(fields['Current liters']!);
+      if (liters == null) {
+        throw const FormatException('Enter a valid fuel level.');
+      }
+      if (liters != b.data['fuel']) b.setLevel(liters);
+    }
+    b.data['mode'] = unit;
+    b.data['reserve'] = reserve;
     await db.save();
   }
 
@@ -464,6 +534,8 @@ class _DashboardState extends State<Dashboard> {
             if (mounted) {
               setState(() {
                 last = null;
+                moving = false;
+                speed = 0;
                 status = 'GPS lost · Distance paused';
               });
             }
@@ -473,9 +545,10 @@ class _DashboardState extends State<Dashboard> {
 
   void updateRide(Position p) {
     if (!mounted || !riding) return;
-    if (p.accuracy <= 0 || p.accuracy > 30) {
+    if (!p.accuracy.isFinite || p.accuracy <= 0 || p.accuracy > 30) {
       setState(() {
         last = null;
+        moving = false;
         status = 'Weak GPS · Distance paused';
         speed = 0;
       });
@@ -500,7 +573,7 @@ class _DashboardState extends State<Dashboard> {
     }
     last = p;
     final f = bike!.fuel;
-    if (km >= f.usableKm && !warned) {
+    if (f != null && km >= f.usableKm && !warned) {
       warned = true;
       unawaited(
         announce(
@@ -530,7 +603,7 @@ class _DashboardState extends State<Dashboard> {
         'date': started!.toIso8601String(),
         'km': km,
         'minutes': DateTime.now().difference(started!).inMinutes,
-        'liters': km / active.fuel.kmPerLiter,
+        'liters': active.efficiency == null ? null : km / active.efficiency!,
         if (recording == 'Full') 'track': List.of(track),
       });
     }
@@ -832,8 +905,15 @@ class _DashboardState extends State<Dashboard> {
 
   Widget fuelCard(Bike b) {
     final f = b.fuel;
-    final left = f.afterRide(km);
-    final usable = (f.usableKm - km).clamp(0.0, double.infinity);
+    final usable = f == null
+        ? null
+        : (f.usableKm - km).clamp(0.0, double.infinity);
+    final source = Uri.tryParse(b.data['source'] ?? '')?.host;
+    final details = [
+      if (b.data['cc'] != null) "${b.data['cc']} cc",
+      if (b.tank != null) "${b.tank} L tank",
+      if (b.efficiency != null) "${b.efficiency!.toStringAsFixed(1)} km/L",
+    ];
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -841,30 +921,42 @@ class _DashboardState extends State<Dashboard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              b.model,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+              b.label,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
             ),
-            Text(
-              '${usable.floor()} km',
-              style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w900),
-            ),
-            Text(
-              'Estimated range before reserve · ${left.toStringAsFixed(2)} L left',
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: LinearProgressIndicator(
-                value: left / f.tank,
-                minHeight: 9,
-                color: usable == 0 ? Colors.amber : Colors.tealAccent,
+            if (details.isNotEmpty) Text(details.join(' · ')),
+            if (source != null && source.isNotEmpty)
+              Text('Reference · $source'),
+            if (b.data['learned'] == true)
+              const Text('Efficiency learned from refuels'),
+            if (f != null) ...[
+              Text(
+                '${usable!.floor()} km',
+                style: const TextStyle(
+                  fontSize: 38,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
-            ),
+              Text(
+                'Estimated range before reserve · ${f.afterRide(km).toStringAsFixed(2)} L left',
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: LinearProgressIndicator(
+                  value: f.afterRide(km) / f.tank,
+                  minHeight: 9,
+                  color: usable == 0 ? Colors.amber : Colors.tealAccent,
+                ),
+              ),
+            ] else if (b.tank == null)
+              const Text('Tank capacity unavailable · Range pending')
+            else if (b.efficiency == null)
+              const Text('Range pending · Learning from full refuels')
+            else
+              const Text('Range pending · Log a full tank or set current fuel'),
             Text(
-              '${b.data['cc']} cc · ${f.kmPerLiter.toStringAsFixed(1)} km/L · ${(b.km + km).toStringAsFixed(1)} km',
-            ),
-            const Text(
-              'Expressways locked · Model unverified',
-              style: TextStyle(color: Colors.amber),
+              '${(b.km + km).toStringAsFixed(1)} km · Expressways locked',
+              style: const TextStyle(color: Colors.amber),
             ),
           ],
         ),
@@ -957,8 +1049,10 @@ class _DashboardState extends State<Dashboard> {
         leading: Icon(
           item['id'] == bike?.id ? Icons.check_circle : Icons.two_wheeler,
         ),
-        title: Text(item['model']),
-        subtitle: Text('${item['nickname']} · ${item['cc']} cc'),
+        title: Text(Bike(item).label),
+        subtitle: Text(
+          item['cc'] == null ? 'Specs pending' : '${item['cc']} cc',
+        ),
         onTap: () => perform(() async {
           db.state['active'] = item['id'];
           await db.save();
@@ -972,6 +1066,17 @@ class _DashboardState extends State<Dashboard> {
     if (bike != null) ...[
       fuelCard(bike!),
       action('Log fuel', Icons.local_gas_station, refuel),
+      OutlinedButton(
+        onPressed: working ? null : () => perform(fuelOptions),
+        child: const Text('Fuel level & reserve'),
+      ),
+      if (bike!.tank == null ||
+          bike!.efficiency == null ||
+          bike!.data['cc'] == null)
+        OutlinedButton(
+          onPressed: working ? null : () => perform(retrySpecs),
+          child: const Text('Check for specs'),
+        ),
       title('Refueling history'),
       for (final log in bike!.logs.reversed)
         ListTile(
@@ -1003,7 +1108,7 @@ class _DashboardState extends State<Dashboard> {
             '${ride['km'].toStringAsFixed(1)} km · ${ride['minutes']} min',
           ),
           subtitle: Text(
-            '${ride['date'].substring(0, 10)} · ${ride['liters'].toStringAsFixed(2)} L estimated',
+            '${ride['date'].substring(0, 10)} · ${ride['liters']?.toStringAsFixed(2) ?? '—'} L estimated',
           ),
         ),
     if (db.memories.isEmpty)
@@ -1053,6 +1158,7 @@ class _DashboardState extends State<Dashboard> {
     toggle('Keep screen on during rides', 'awake'),
     toggle('Avoid highways', 'highways', initial: true),
     toggle('Avoid tolls', 'tolls', initial: true),
+    toggle('Online motorcycle lookup', 'lookup', initial: true),
     title('Private data'),
     toggle('Device lock on opening', 'lock'),
     action('Export backup', Icons.file_upload, exportData),

@@ -86,7 +86,9 @@ class Backup {
           final bike = Bike(row);
           if (bike.model.isEmpty ||
               bike.km < 0 ||
-              bike.fuel.tank <= 0 ||
+              (bike.tank != null && bike.tank! <= 0) ||
+              (bike.efficiency != null && bike.efficiency! <= 0) ||
+              (bike.fuel?.remaining ?? 0) < 0 ||
               row['logs'] is! List) {
             throw const FormatException('Invalid motorcycle');
           }

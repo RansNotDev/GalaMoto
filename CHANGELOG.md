@@ -1,5 +1,12 @@
 # GalaMoto for Android
 
+## 0.1.1 · Local test build
+
+- Simplified adding and editing motorcycles to Brand and Model.
+- Added local manufacturer data and optional online specification lookup with offline fallback.
+- Moved remaining fuel and reserve settings into Garage. Enabled fuel logs, mileage and backups with incomplete specifications.
+- Added five garage and lookup tests. Static analysis and all 11 tests passed.
+
 ## 0.1.0 · In development
 
 - Created the Android project and copied the Rizal Park street sample from Map Lab.

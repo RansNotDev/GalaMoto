@@ -44,7 +44,10 @@ class Fuel {
   }
 
   double learn({required double distance, required double liters}) {
-    if (!distance.isFinite || !liters.isFinite || distance < 20 || liters <= 0) {
+    if (!distance.isFinite ||
+        !liters.isFinite ||
+        distance < 20 ||
+        liters <= 0) {
       return kmPerLiter;
     }
     final measured = distance / liters;

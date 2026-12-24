@@ -27,8 +27,8 @@ Flutter widgets serve a similar role to React components. Dashboard uses setStat
 
 ## First checks
 
-1. Open the test garage. Add a fictional bike with 10 L capacity, 5 L remaining, 40 km/L and a 20% reserve. Check for a 120 km estimate.
-2. Log 1 L more. Expect 160 km. Reopen the garage and check persistence.
+1. Open the test garage. Add Honda as the brand and Winner X as the model. Expect 149 cc, 4.5 L tank and 52.3 km/L. No initial level is assumed.
+2. In Garage, choose Fuel level & reserve. Set 3 L with a 20% reserve. Expect 109 km. Reopen the garage and check persistence.
 3. Search for two streets in Plan, reorder, save and reopen. Check the guidance warning.
 4. While stopped, test camera access with a non-sensitive photo. Try a note and a backup with a password. Import twice and check that the memory is still present once.
 5. Test disabled location and denied camera permissions. Record the app version, screen, expected and actual result without including personal locations.
@@ -38,3 +38,10 @@ Flutter widgets serve a similar role to React components. Dashboard uses setStat
 The bundled streets around Rizal Park were obtained from OpenStreetMap via Overpass on 2026-12-24. © OpenStreetMap contributors, ODbL 1.0. https://www.openstreetmap.org/copyright
 
 The sample contains no complete turn restrictions or signed road reviews. Street search uses approximate points. The 1,334 m test checks graph connectivity only. No route has been certified. A profile build with a local garage is for UI testing. Keep the app open during foreground GPS tests.
+
+
+## Brand and model lookup
+
+Adding a bike requires only brand and model. Reference values in lib/lookup.dart come from Honda Philippines and Suzuki Philippines. The source URLs are beside the catalog entries. The app may search the public English Wikipedia Action API when a catalog entry is incomplete. Disable online motorcycle lookup under Settings to use offline records only. Requests contain the model and brand. Online results require an exact normalized title and unambiguous metric infobox values. These reference estimates do not grant expressway access.
+
+Missing fields remain unknown. Use Check for specs in Garage to retry. A full refuel sets the remaining level only if capacity is known. Efficiency can be learned between two full refuels including all partial fills. Without a known tank, level, and efficiency, the app omits range estimates.
