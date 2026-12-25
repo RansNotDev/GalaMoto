@@ -60,5 +60,43 @@ void main() {
     await tester.tap(find.text('Search online'));
     await tester.pumpAndSettle();
     expect(find.text('Search online?'), findsOneWidget);
+    if (Platform.environment['GALA_LIVE_TEST'] == '1') {
+      final original = HttpOverrides.current;
+      try {
+        HttpOverrides.global = null;
+        await tester.runAsync(() async {
+          await tester.tap(find.text('Search'));
+          await Future<void>.delayed(const Duration(milliseconds: 400));
+        });
+        await tester.pumpAndSettle();
+        for (
+          var n = 0;
+          n < 20 && find.textContaining('Searching').evaluate().isNotEmpty;
+          n++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 500)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(
+          find.textContaining('Photon ·'),
+          findsOneWidget,
+          reason: tester
+              .widgetList<Text>(find.byType(Text))
+              .map((w) => w.data)
+              .join(' / '),
+        );
+        await tester.tap(
+          find.widgetWithText(ListTile, 'Rizal Park').evaluate().isEmpty
+              ? find.byType(ListTile).first
+              : find.widgetWithText(ListTile, 'Rizal Park').first,
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Approximate pin'), findsOneWidget);
+      } finally {
+        HttpOverrides.global = original;
+      }
+    }
   });
 }

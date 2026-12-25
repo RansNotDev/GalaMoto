@@ -1,5 +1,15 @@
 # GalaMoto for Android
 
+## 0.2.5 · Trece Martires
+
+- Bundle the Trece center and prioritize nearby search results.
+- Add a black and red dashboard, heading-up ride view, nearby street and destination labels.
+- Select individual Cavite map sections on the road overview for USB downloads.
+
+## 0.2.4 · Branding
+
+- Use the supplied rider logo for Android and Flutter.
+
 ## 0.2.3 · Rider dashboard
 
 - Add active bike, mileage, fuel and estimated range with a high-contrast ride control.

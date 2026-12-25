@@ -72,7 +72,7 @@ Open Plan or Settings and select Offline maps. Metro Manila is bundled. Install 
 
 Press Ctrl+C to disconnect. The helper binds only to loopback and forwards port 18745 over adb. No public server or billing account is needed. File size and SHA-256 must match the catalog pinned in the installed app. Replacements require an updated app catalog. Removal preserves personal data. Maps are public geographic data shared across accounts on the device.
 
-The regional packs are rectangular road extracts with overlapping edges. Coverage depends on OpenStreetMap. Street pins are samples, and some names repeat. Home and Plan use the downloaded maps. Without a GPS fix or destination, the labelled preview defaults to Rizal Park. These files do not certify turn or expressway access.
+The regional packs are rectangular road extracts with overlapping edges. Coverage depends on OpenStreetMap. Street pins are samples, and some names repeat. Home and Plan use the downloaded maps. Without a GPS fix or destination, the labelled preview defaults to Trece Martires, Cavite. These files do not certify turn or expressway access.
 
 Source for both .gmap files is the 23 December 2026 Philippines extract from Geofabrik. Both are derived databases under ODbL 1.0 with the same attribution and licence links as metro.bin. Rebuild using the extracted GeoPackage.
 
@@ -86,3 +86,9 @@ Set GALAMOTO_PACKS to the folder containing both .gmap files to include regional
 Tap Your location to request GPS. With permission already granted, the dashboard tries automatically. A blue dot shows a recent fix and expires after one minute. Tap the crosshair to refresh. The map supports pinch zoom and panning.
 
 Use Where to? for street names, mapped fuel stations or decimal latitude and longitude. Hold a spot to drop a pin. Search replaces the final destination. Plan > Add stop appends another stop. Tap the destination to recenter. Straight-line distance is for orientation only. Free ride shows the destination when in view and offers no directions. Typing searches locally. In 0.2.3 Search online sends the confirmed query to Photon over HTTPS, without attaching GPS, profile or trip data. The service sees the network address. For personal tests only, observe https://github.com/komoot/photon#demo-server. Online results are approximate OpenStreetMap pins. Road guidance remains blocked.
+
+## Trece Martires and nearby sections (0.2.5)
+
+Trece Martires center (C3) is bundled. Offline maps > Select Cavite coverage shows major roads and selectable sections roughly 9 km across. Pinch to zoom, tap the desired sections and download from the Windows USB helper. The map includes surrounding towns and is not a municipal boundary. The whole CALABARZON pack already includes these areas. Coverage is for viewing, search and ride tracking. Street proximity is approximate. No road or turn is approved by this map.
+
+Generate the sections from the pinned CALABARZON pack using python tool/cavite.py followed by the pack folder. This also regenerates the built-in map, overview and hash catalog. The same ODbL terms and OpenStreetMap attribution apply. Run tool/serve_maps.py with that folder as before. Online search now includes the fixed Trece town center as a ranking hint, never the rider's GPS coordinates.

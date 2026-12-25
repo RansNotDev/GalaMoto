@@ -1,3 +1,7 @@
+import 'package:galamoto/cavite.dart';
+import 'package:galamoto/coverage.dart';
+import 'package:galamoto/ride_view.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -18,6 +22,33 @@ void main() {
     expect(find.text('CALABARZON'), findsOneWidget);
     expect(find.text('Download via USB'), findsNWidgets(2));
   });
+  test('Trece has a verified built-in map and nearby streets', () async {
+    final layer = await checkedMap((
+      cavite.firstWhere((r) => r.detail == 'C3'),
+      File('assets/trece.bin').readAsBytesSync(),
+    ));
+    expect(layer.covers(trecePoint), isTrue);
+    expect(layer.roads(trecePoint), isNotEmpty);
+    expect(layer.stations, isNotEmpty);
+    expect(
+      nearStreet(trecePoint, [
+        [2, 'Test road', 12086839, 1428200, 12086839, 1428300],
+      ]),
+      'Test road',
+    );
+  });
+  testWidgets('Cavite grid selects only missing areas', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: CavitePicker({'Trece Martires'})),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('✓ C3'));
+    await tester.pump();
+    expect(find.textContaining('0 selected'), findsOneWidget);
+    await tester.tap(find.text('C4'));
+    await tester.pump();
+    expect(find.textContaining('1 selected'), findsOneWidget);
+  });
   test('reject incomplete packs', () async {
     await expectLater(
       checkedMap((regions.first, Uint8List(8))),
@@ -29,6 +60,13 @@ void main() {
     test(
       'packs verify, extend coverage and search, reject corruption',
       () async {
+        for (final r in cavite.where((r) => r.detail != 'C3')) {
+          final m = await checkedMap((
+            r,
+            File('$root/${r.id}.gmap').readAsBytesSync(),
+          ));
+          expect(m.index, isNotEmpty);
+        }
         for (final r in regions) {
           final bytes = File('$root/${r.id}.gmap').readAsBytesSync();
           final layer = await checkedMap((r, bytes));

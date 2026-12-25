@@ -97,6 +97,8 @@ class _Search extends State<WhereTo> {
             Uri.https('photon.komoot.io', '/api/', {
               'q': term,
               'limit': '8',
+              'lat': '14.28222',
+              'lon': '120.8684',
               'bbox': '116,4,127,22',
             }),
           )
@@ -150,7 +152,17 @@ class _Search extends State<WhereTo> {
         others.add(labels[i]);
       }
     }
-    results = [...first, ...others];
+    int rank(String label) => label.contains('Trece Martires')
+        ? 0
+        : label.contains('Cavite')
+        ? 1
+        : label.contains('CALABARZON')
+        ? 2
+        : 3;
+    results = [
+      for (final group in [first, others])
+        for (int i = 0; i < 4; i++) ...group.where((label) => rank(label) == i),
+    ];
   }
 
   @override
@@ -303,7 +315,7 @@ class _LocalMap extends State<LocalMap> {
                     scale: zoom,
                     heading: 0,
                     north: true,
-                    night: false,
+                    night: true,
                     valid: false,
                     lines: lines,
                     stations: stations,
@@ -325,10 +337,10 @@ class _LocalMap extends State<LocalMap> {
                     height: 24,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: blue,
+                      color: riderRed,
                       border: Border.all(color: Colors.white, width: 3),
                       boxShadow: const [
-                        BoxShadow(color: Color(0x440069ec), spreadRadius: 9),
+                        BoxShadow(color: Color(0x44ec2039), spreadRadius: 9),
                       ],
                     ),
                   ),
@@ -364,7 +376,7 @@ class _LocalMap extends State<LocalMap> {
                       child: Text(
                         !widget.atlas.covers(center)
                             ? 'Outside offline coverage'
-                            : 'Preview · GPS not fixed',
+                            : 'Map preview · GPS not fixed',
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 12,

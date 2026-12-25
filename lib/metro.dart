@@ -17,8 +17,16 @@ class Metro {
   Metro(this.index, this.streets, this.stations, this.payload);
   final Map<String, Metro> layers = {};
   Iterable<String> get streetNames sync* {
+    for (final layer in layers.entries.where(
+      (e) => e.key == 'Trece Martires',
+    )) {
+      for (final n in layer.value.streets.keys) {
+        yield '$n · ${layer.key}';
+      }
+    }
     yield* streets.keys;
     for (final entry in layers.entries) {
+      if (entry.key == 'Trece Martires') continue;
       for (final name in entry.value.streets.keys) {
         yield '$name · ${entry.key}';
       }

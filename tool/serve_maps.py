@@ -6,6 +6,7 @@ import sys
 
 root = Path(sys.argv[1]).resolve()
 files = {'/' + name: root / name for name in ('bulacan.gmap', 'calabarzon.gmap')}
+files.update({'/'+f.name:f for f in root.glob('cavite[A-E][1-5].gmap') if not f.is_symlink()})
 port = 18745
 endpoint = f'tcp:{port}'
 

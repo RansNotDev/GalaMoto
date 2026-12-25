@@ -25,7 +25,7 @@ import 'fuel.dart';
 import 'garage.dart';
 
 const localTest = !kReleaseMode && bool.fromEnvironment('LOCAL_TEST');
-const lime = Color(0xffccfa62);
+const accentRed = Color(0xffff4957);
 const red = Color(0xffd52531);
 const park = LatLng(14.5825, 120.9785);
 
@@ -91,19 +91,27 @@ class _GalaMotoState extends State<GalaMoto> {
   @override
   Widget build(BuildContext context) {
     final scheme = ColorScheme.fromSeed(
-      seedColor: lime,
+      seedColor: accentRed,
       brightness: Brightness.dark,
-    ).copyWith(primary: lime);
+    ).copyWith(primary: accentRed);
     return MaterialApp(
       title: 'GalaMoto',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: scheme,
-        scaffoldBackgroundColor: const Color(0xff111316),
+        colorScheme: scheme.copyWith(
+          surface: const Color(0xff101010),
+          onPrimary: Colors.white,
+        ),
+        navigationBarTheme: const NavigationBarThemeData(
+          backgroundColor: Colors.black,
+          indicatorColor: red,
+        ),
+        appBarTheme: const AppBarTheme(backgroundColor: Colors.black),
+        scaffoldBackgroundColor: const Color(0xff050505),
         filledButtonTheme: FilledButtonThemeData(
           style: FilledButton.styleFrom(
-            backgroundColor: lime,
-            foregroundColor: ink,
+            backgroundColor: red,
+            foregroundColor: Colors.white,
             minimumSize: const Size(96, 54),
           ),
         ),
@@ -605,6 +613,7 @@ class _DashboardState extends State<Dashboard> {
   routing.Point? destination(OfflineArea area) {
     if (stops.isEmpty) return null;
     final label = stops.last;
+    if (label == 'Trece Martires, Cavite') return trecePoint;
     final ids = area.streets.names[label];
     if (ids != null && ids.isNotEmpty) return area.streets.points[ids.first];
     return area.metro.point(label) ?? coordinates(label);
@@ -940,6 +949,7 @@ class _DashboardState extends State<Dashboard> {
   Future<void> pickStop(OfflineArea area, {bool add = false}) async {
     final atlas = area.metro;
     final places = <String, routing.Point>{
+      'Trece Martires, Cavite': trecePoint,
       for (final name in atlas.streetNames) name: atlas.point(name)!,
       for (final entry in area.streets.names.entries)
         if (entry.value.isNotEmpty)
@@ -976,7 +986,7 @@ class _DashboardState extends State<Dashboard> {
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.my_location, color: Color(0xff50bfff)),
+          leading: const Icon(Icons.my_location, color: Color(0xffff5664)),
           title: const Text('Your location'),
           subtitle: Text(
             covered ? gpsLabel : 'Outside offline coverage · No guidance',
@@ -1185,7 +1195,7 @@ class _DashboardState extends State<Dashboard> {
           Text(
             label,
             style: const TextStyle(
-              color: Color(0xffbec6c1),
+              color: Color(0xffe1dada),
               fontSize: 11,
               letterSpacing: 1,
             ),
@@ -1196,19 +1206,19 @@ class _DashboardState extends State<Dashboard> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        border: Border.all(color: const Color(0xff3a413f)),
+        border: Border.all(color: const Color(0xff582128)),
         borderRadius: BorderRadius.circular(24),
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xff26312e), Color(0xff121717)],
+          colors: [Color(0xff320e14), Color(0xff080808)],
         ),
       ),
       child: Column(
         children: [
           Row(
             children: [
-              const Icon(Icons.two_wheeler, color: lime, size: 34),
+              const Icon(Icons.two_wheeler, color: accentRed, size: 34),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -1237,7 +1247,7 @@ class _DashboardState extends State<Dashboard> {
           if (b.fuel != null)
             LinearProgressIndicator(
               value: (b.fuel!.afterRide(0) / b.fuel!.tank).clamp(0, 1),
-              color: lime,
+              color: accentRed,
               minHeight: 5,
             ),
           const SizedBox(height: 12),
@@ -1533,6 +1543,7 @@ class _DashboardState extends State<Dashboard> {
       final range = bike?.fuel?.usableKm;
       return RideView(
         atlas: rideArea!.metro,
+        targetName: stops.isEmpty ? null : stops.last.split(" · ").first,
         target: simulation ? null : destination(rideArea!),
         fix: last == null ? null : (lat: last!.latitude, lon: last!.longitude),
         heading: last?.heading ?? 0,
@@ -1623,7 +1634,7 @@ class _DashboardState extends State<Dashboard> {
                             (focusDestination ? destination(area) : here) ??
                             here ??
                             destination(area) ??
-                            homePoint,
+                            trecePoint,
                         revision: revision,
                         drop: (p) => selectPin(pinLabel(p)),
                         locate: () => locate(),

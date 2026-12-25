@@ -1,3 +1,8 @@
+import 'package:flutter/services.dart' show rootBundle;
+
+import 'cavite.dart';
+import 'coverage.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -29,7 +34,12 @@ Future<Metro> checkedMap((Region, Uint8List) input) async {
 
 Future<Metro> loadMaps() async {
   final atlas = await Metro.load();
-  for (final r in regions) {
+  final data = await rootBundle.load('assets/trece.bin');
+  atlas.layers['Trece Martires'] = await compute(checkedMap, (
+    cavite.firstWhere((r) => r.detail == 'C3'),
+    data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+  ));
+  for (final r in [...regions, ...cavite.where((r) => r.detail != 'C3')]) {
     try {
       final f = await mapFile(r);
       if (await f.exists() && await f.length() == r.size) {
@@ -56,6 +66,21 @@ class MapDownloads extends StatefulWidget {
 
 class _Downloads extends State<MapDownloads> {
   Region? busy;
+  Future<void> choose() async {
+    final picked = await Navigator.push<List<Region>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CavitePicker(widget.atlas.layers.keys.toSet()),
+      ),
+    );
+    if (picked == null) return;
+    for (final r in picked) {
+      if (!mounted) return;
+      await install(r, true);
+      if (error != null) break;
+    }
+  }
+
   double? progress;
   String? error;
   Future<void> install(Region r, bool usb) async {
@@ -160,6 +185,36 @@ class _Downloads extends State<MapDownloads> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.offline_pin),
+              title: Text('Trece Martires center'),
+              subtitle: Text('Built in · C3 · 216 KB'),
+            ),
+            FilledButton.icon(
+              onPressed: busy == null ? choose : null,
+              icon: const Icon(Icons.crop_free),
+              label: const Text('Select Cavite coverage'),
+            ),
+            if (busy != null) LinearProgressIndicator(value: progress),
+            if (error != null)
+              Text(
+                error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            for (final r in cavite.where(
+              (r) =>
+                  r.detail != 'C3' && widget.atlas.layers.containsKey(r.name),
+            ))
+              ListTile(
+                title: Text(r.name),
+                subtitle: const Text('Available offline'),
+                trailing: IconButton(
+                  tooltip: 'Remove section',
+                  onPressed: busy == null ? () => remove(r) : null,
+                  icon: const Icon(Icons.delete_outline),
+                ),
+              ),
             const Text(
               'Roads, street search and fuel stations. Turn guidance stays locked on unverified roads.',
             ),
@@ -216,11 +271,7 @@ class _Downloads extends State<MapDownloads> {
                   ),
                 ),
               ),
-            if (error != null)
-              Text(
-                error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+
             const SizedBox(height: 10),
             const Text(
               'Connect your PC with the GalaMoto map tool running, or import a saved .gmap file. No mobile data required.',

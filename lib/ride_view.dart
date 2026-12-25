@@ -7,9 +7,36 @@ import 'metro.dart';
 import 'routing.dart';
 import 'trip_router.dart';
 
-const blue = Color(0xff0069ec);
-const ink = Color(0xff101721);
+const riderRed = Color(0xffec2039);
+const trecePoint = (lat: 14.2822208, lon: 120.868397);
+const ink = Color(0xff08080a);
 const homePoint = (lat: 14.5825, lon: 120.9785);
+
+String? nearStreet(Point p, List<List<dynamic>> roads) {
+  double best = 55 * 55;
+  String? name;
+  final unit = math.cos(p.lat * math.pi / 180) * 1.11195;
+  for (final row in roads) {
+    if (row[1] == '' || row[0] == 0) continue;
+    var x = ((row[2] as num).toDouble() - p.lon * 100000) * unit;
+    var y = ((row[3] as num).toDouble() - p.lat * 100000) * 1.11195;
+    for (int i = 4; i < row.length; i += 2) {
+      final u = ((row[i] as num).toDouble() - p.lon * 100000) * unit;
+      final v = ((row[i + 1] as num).toDouble() - p.lat * 100000) * 1.11195;
+      final a = u - x, b = v - y;
+      final len = a * a + b * b;
+      final t = len == 0 ? 0.0 : (-(x * a + y * b) / len).clamp(0.0, 1.0);
+      final d = (x + t * a) * (x + t * a) + (y + t * b) * (y + t * b);
+      if (d < best) {
+        best = d;
+        name = row[1];
+      }
+      x = u;
+      y = v;
+    }
+  }
+  return name;
+}
 
 class RideView extends StatefulWidget {
   final Metro atlas;
@@ -17,6 +44,7 @@ class RideView extends StatefulWidget {
   final double heading, speed, km;
   final double? range;
   final String status;
+  final String? targetName;
   final bool moving, demo, night;
   final DateTime started;
   final VoidCallback finish;
@@ -27,6 +55,7 @@ class RideView extends StatefulWidget {
     super.key,
     required this.atlas,
     required this.fix,
+    this.targetName,
     this.target,
     required this.heading,
     required this.speed,
@@ -87,9 +116,8 @@ class _RideViewState extends State<RideView> {
   }
 
   void loadArea() {
-    final point = widget.fix;
-    if (point == null) return;
-    previous = point;
+    final point = widget.fix ?? previous ?? trecePoint;
+    if (widget.fix != null) previous = point;
     if (widget.speed > 5 && widget.heading.isFinite && widget.heading >= 0) {
       course = widget.heading;
     }
@@ -149,7 +177,7 @@ class _RideViewState extends State<RideView> {
   @override
   Widget build(BuildContext context) {
     final demo = widget.demo;
-    final p = demo ? simulated() : widget.fix ?? previous ?? homePoint;
+    final p = demo ? simulated() : widget.fix ?? previous ?? trecePoint;
     final valid = demo || widget.fix != null;
     final covered = demo || widget.atlas.covers(p);
     final path = route;
@@ -182,7 +210,7 @@ class _RideViewState extends State<RideView> {
         ? 'Outside offline map'
         : (widget.range ?? 1) <= 0
         ? 'Fuel reserve reached'
-        : 'Free ride';
+        : widget.targetName ?? 'Free ride';
     final detail = demo
         ? (arrived
               ? 'Test route complete'
@@ -198,6 +226,7 @@ class _RideViewState extends State<RideView> {
         : '${(distance(p, widget.target!) / 1000).toStringAsFixed(2)} km straight-line · No guidance';
     final double scale =
         zoom * (landscape ? 1.0 : 1.35) * (widget.speed > 60 ? 0.72 : 1.0);
+    final roadName = demo || !valid || !covered ? null : nearStreet(p, roads);
     final stats = FittedBox(
       fit: BoxFit.scaleDown,
       child: Row(
@@ -271,7 +300,7 @@ class _RideViewState extends State<RideView> {
                             : direction,
                         color: !valid || !covered
                             ? Colors.amber
-                            : const Color(0xff56c8ff),
+                            : const Color(0xffff4055),
                         size: 44,
                       ),
                       const SizedBox(width: 12),
@@ -317,6 +346,40 @@ class _RideViewState extends State<RideView> {
                   ),
                 ),
               ),
+              if (!demo && !landscape)
+                Positioned(
+                  top: 102,
+                  left: 14,
+                  right: 14,
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: ink,
+                        border: Border.all(color: riderRed),
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Text(
+                        !valid
+                            ? 'Map preview · No GPS fix'
+                            : !covered
+                            ? 'No offline streets'
+                            : roadName == null
+                            ? 'GPS tracking · No directions'
+                            : 'Near $roadName',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               if (demo)
                 const Positioned(
                   top: 99,
@@ -341,7 +404,7 @@ class _RideViewState extends State<RideView> {
                   decoration: BoxDecoration(
                     color: ink,
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 3),
+                    border: Border.all(color: riderRed, width: 4),
                   ),
                   child: Center(
                     child: FittedBox(
@@ -451,6 +514,7 @@ class _RideViewState extends State<RideView> {
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     decoration: BoxDecoration(
       color: ink,
+      border: Border.all(color: const Color(0xff73202b)),
       borderRadius: BorderRadius.circular(20),
       boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 10)],
     ),
@@ -513,7 +577,10 @@ class StreetPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final bounds = Offset.zero & size;
-    final origin = Offset(size.width * .5, size.height * .52);
+    final origin = Offset(
+      size.width * .5,
+      size.height * (valid && size.height > size.width ? 0.60 : 0.52),
+    );
     final radians = north ? 0.0 : -heading * math.pi / 180;
     final cos = math.cos(radians), sin = math.sin(radians);
     final unit = 111195 * scale;
@@ -526,7 +593,7 @@ class StreetPainter extends CustomPainter {
     Offset xy(Point point) => project(point.lon, point.lat);
     canvas.clipRect(bounds);
     canvas.drawColor(
-      night ? const Color(0xff182533) : const Color(0xffdae4e6),
+      night ? const Color(0xff18181a) : const Color(0xffdae4e6),
       BlendMode.src,
     );
     final roads = List.generate(5, (_) => Path());
@@ -570,14 +637,14 @@ class StreetPainter extends CustomPainter {
       canvas.drawPath(
         roads[i],
         paint
-          ..color = night ? const Color(0xff101a28) : const Color(0xffb9cacc)
+          ..color = night ? const Color(0xff070708) : const Color(0xffb9cacc)
           ..strokeWidth = width + 1.5,
       );
       canvas.drawPath(
         roads[i],
         paint
           ..color = night
-              ? const Color(0xff40576c)
+              ? const Color(0xff505055)
               : i >= 3
               ? const Color(0xffffefbd)
               : Colors.white
@@ -600,7 +667,7 @@ class StreetPainter extends CustomPainter {
       canvas.drawPath(
         path,
         paint
-          ..color = blue
+          ..color = riderRed
           ..strokeWidth = 9,
       );
       canvas.drawCircle(
@@ -614,7 +681,7 @@ class StreetPainter extends CustomPainter {
       canvas.drawPath(
         path,
         paint
-          ..color = const Color(0xff147a72)
+          ..color = const Color(0xffbc2537)
           ..strokeWidth = 4,
       );
     }
@@ -678,7 +745,7 @@ class StreetPainter extends CustomPainter {
       canvas.drawCircle(pin, 9, Paint()..color = const Color(0xffcf2030));
     }
     if (valid) {
-      canvas.drawCircle(origin, 32, Paint()..color = const Color(0x330069ec));
+      canvas.drawCircle(origin, 32, Paint()..color = const Color(0x44ed1731));
       canvas.save();
       canvas.translate(origin.dx, origin.dy);
       if (north) canvas.rotate(heading * math.pi / 180);
@@ -695,7 +762,7 @@ class StreetPainter extends CustomPainter {
           ..color = Colors.white
           ..strokeWidth = 6,
       );
-      canvas.drawPath(arrow, Paint()..color = blue);
+      canvas.drawPath(arrow, Paint()..color = riderRed);
       canvas.restore();
     }
   }
