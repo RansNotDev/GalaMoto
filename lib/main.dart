@@ -34,6 +34,21 @@ void main() {
   runApp(const GalaMoto());
 }
 
+Widget galaLogo(double size) => Center(
+  child: ClipRRect(
+    borderRadius: BorderRadius.circular(size * .24),
+    child: Image.asset(
+      'assets/galamoto.jpeg',
+      width: size,
+      height: size,
+      fit: BoxFit.cover,
+      alignment: Alignment.bottomCenter,
+      filterQuality: FilterQuality.high,
+      excludeFromSemantics: true,
+    ),
+  ),
+);
+
 class GalaMoto extends StatefulWidget {
   const GalaMoto({super.key});
   @override
@@ -105,7 +120,7 @@ class _GalaMotoState extends State<GalaMoto> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.explore, size: 90, color: red),
+                      galaLogo(104),
                       const SizedBox(height: 16),
                       const Text(
                         'GalaMoto',
@@ -1538,7 +1553,7 @@ class _DashboardState extends State<Dashboard> {
     final showMap = tab < 2 || tab == 3 && memoriesMode == 1;
     return Scaffold(
       appBar: AppBar(
-        leading: const Icon(Icons.explore, color: lime, size: 34),
+        leading: galaLogo(40),
         title: const Text(
           'GalaMoto',
           style: TextStyle(fontWeight: FontWeight.w900),
