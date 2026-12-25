@@ -1,5 +1,16 @@
 # GalaMoto for Android
 
+## 0.2.7 · Destination first
+
+- Select a destination using Where to? or a long press. The phone supplies the starting point.
+- Show Use GPS if location is unavailable. Check for a new GPS fix at start and keep turn guidance locked without reviews.
+- Clear the active destination after a ride ends. Saved itineraries are unchanged.
+
+## 0.2.6 · Direct Cavite downloads
+
+- Download selected areas on the phone via OpenFreeMap, with USB as an option.
+- Add GPS matching, voice cues, rerouting tests and a free-ride warning. Real turns remain locked pending owner-reviewed road and turn data.
+
 ## 0.2.5 · Trece Martires
 
 - Bundle the Trece center and prioritize nearby search results.

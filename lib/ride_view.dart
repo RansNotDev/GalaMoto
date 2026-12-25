@@ -1,3 +1,5 @@
+import 'guidance.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -45,6 +47,7 @@ class RideView extends StatefulWidget {
   final double? range;
   final String status;
   final String? targetName;
+  final Guidance? guidance;
   final bool moving, demo, night;
   final DateTime started;
   final VoidCallback finish;
@@ -56,6 +59,7 @@ class RideView extends StatefulWidget {
     required this.atlas,
     required this.fix,
     this.targetName,
+    this.guidance,
     this.target,
     required this.heading,
     required this.speed,
@@ -180,12 +184,17 @@ class _RideViewState extends State<RideView> {
     final p = demo ? simulated() : widget.fix ?? previous ?? trecePoint;
     final valid = demo || widget.fix != null;
     final covered = demo || widget.atlas.covers(p);
-    final path = route;
+    final guide = widget.guidance;
+    final live =
+        valid && covered && guide != null && guide.valid && guide.route != null;
+    final path = demo ? route : (live && !guide.arrived ? guide.route : null);
     final angle = demo && !arrived
         ? bearing(path!.shape[leg], path.shape[leg + 1])
         : course;
     final instruction = demo
         ? (arrived ? 'Arrived' : path!.instruction(leg))
+        : live
+        ? (guide.arrived ? 'Arrived' : path!.instruction(0))
         : '';
     final direction = switch (instruction) {
       'Turn left' => Icons.turn_left,
@@ -210,6 +219,10 @@ class _RideViewState extends State<RideView> {
         ? 'Outside offline map'
         : (widget.range ?? 1) <= 0
         ? 'Fuel reserve reached'
+        : live
+        ? (guide.arrived
+              ? 'Arrived'
+              : '${guide.remaining.round()} m · $instruction')
         : widget.targetName ?? 'Free ride';
     final detail = demo
         ? (arrived
@@ -219,6 +232,12 @@ class _RideViewState extends State<RideView> {
         ? widget.status
         : !covered
         ? 'No local streets · Guidance unavailable'
+        : live
+        ? (guide.arrived
+              ? 'Destination reached'
+              : path!.roads[math.min(1, path.roads.length - 1)].name)
+        : guide != null
+        ? 'Route unverified · Guidance paused'
         : widget.target == null
         ? 'GPS tracking · No turn guidance'
         : !widget.atlas.covers(widget.target!)
@@ -454,7 +473,7 @@ class _RideViewState extends State<RideView> {
                         child: ColoredBox(
                           color: ink,
                           child: Text(
-                            ' © OpenStreetMap contributors ',
+                            ' © OpenMapTiles · © OpenStreetMap ',
                             style: TextStyle(fontSize: 11),
                           ),
                         ),
@@ -843,7 +862,7 @@ class _StreetPreviewState extends State<StreetPreview> {
             ),
           ),
           const Text(
-            '© OpenStreetMap contributors · openstreetmap.org/copyright',
+            '© OpenMapTiles · © OpenStreetMap contributors',
             style: TextStyle(fontSize: 11),
           ),
           const Padding(

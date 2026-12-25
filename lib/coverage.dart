@@ -14,6 +14,7 @@ class CavitePicker extends StatefulWidget {
 }
 
 class _Picker extends State<CavitePicker> {
+  bool direct = true;
   final chosen = <Region>{};
   late final roads = rootBundle
       .loadString('assets/cavite.json')
@@ -32,11 +33,22 @@ class _Picker extends State<CavitePicker> {
               'Trece Martires · C3',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22),
             ),
-            Text(
-              full ? 'CALABARZON already covers these sections.' : 'Tap sections to select. Pinch to zoom and drag to explore.',
-            ),
+            Text('Tap sections. Pinch to zoom. C3 has a built-in fallback.'),
             const SizedBox(height: 12),
-            Text('${chosen.length} selected · ${kb.toStringAsFixed(0)} KB'),
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: true, label: Text('Internet')),
+                ButtonSegment(value: false, label: Text('USB')),
+              ],
+              selected: {direct},
+              onSelectionChanged: (v) => setState(() {
+                direct = v.first;
+                chosen.clear();
+              }),
+            ),
+            Text(
+              '${chosen.length} selected · ${direct ? "50 MB maximum" : "${kb.toStringAsFixed(0)} KB"}',
+            ),
             Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 480),
@@ -55,9 +67,11 @@ class _Picker extends State<CavitePicker> {
                         for (final r in cavite)
                           cell(
                             r,
-                            full ||
-                                r.detail == 'C3' ||
-                                widget.saved.contains(r.name),
+                            direct
+                                ? widget.saved.contains('${r.name} online map')
+                                : full ||
+                                      r.detail == 'C3' ||
+                                      widget.saved.contains(r.name),
                           ),
                         const _Place(.50, .49, 'Trece'),
                         const _Place(.86, .40, 'Dasma'),
@@ -81,12 +95,14 @@ class _Picker extends State<CavitePicker> {
             FilledButton.icon(
               onPressed: chosen.isEmpty
                   ? null
-                  : () => Navigator.pop(context, chosen.toList()),
+                  : () => Navigator.pop(context, (chosen.toList(), direct)),
               icon: const Icon(Icons.download),
-              label: const Text('Download via USB'),
+              label: Text(direct ? 'Download to phone' : 'Download via USB'),
             ),
-            const Text(
-              'Connect the PC map tool first. Coverage varies by road. Maps do not unlock turn guidance.',
+            Text(
+              direct
+                  ? 'Uses Wi-Fi or mobile data. OpenFreeMap receives the selected area, not your GPS. Downloaded roads do not certify turns.'
+                  : 'Connect the PC map tool first.',
             ),
           ],
         ),

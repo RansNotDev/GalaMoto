@@ -1,3 +1,7 @@
+import 'guidance.dart';
+
+import 'package:flutter/services.dart' show rootBundle;
+
 import 'maps.dart';
 import 'where_to.dart';
 
@@ -210,9 +214,17 @@ class _DashboardState extends State<Dashboard> {
   DateTime? lastGood;
   bool outside = false;
   OfflineArea? rideArea;
+  Guidance? guidance;
+  void pauseGuidance() {
+    if (guidance?.route != null) {
+      unawaited(speech.stop());
+    }
+    guidance?.pause();
+  }
 
   void lostFix() {
     if (!mounted || !riding || simulation) return;
+    pauseGuidance();
     setState(() {
       speed = 0;
       moving = false;
@@ -653,12 +665,61 @@ class _DashboardState extends State<Dashboard> {
   }
 
   Future<void> start() async {
-    if (bike == null || riding) return;
+    if (bike == null || riding || stops.isEmpty || locating) return;
+    final selected = stops.last;
+    final activeId = bike!.id;
     if (!await locationAllowed()) {
       message('Enable location to measure your ride.');
       return;
     }
     rideArea = await widget.area;
+    guidance = null;
+    final target = destination(rideArea!);
+    if (target == null || stops.isEmpty || stops.last != selected) {
+      message('Choose a destination on the map first.');
+      return;
+    }
+    final network = TreceNetwork.load(
+      await rootBundle.loadString('assets/trece_reviews.json'),
+    );
+    if (network != null && stops.length == 1) {
+      guidance = Guidance(
+        network,
+        target,
+        rideArea!.metro.covers,
+        const routing.Rider(0),
+      );
+    } else {
+      if (!mounted ||
+          !await confirm(
+            'Turn guidance unavailable',
+            'Road and turn checks are incomplete for this trip. Free ride tracks GPS only. No directions or rerouting will be provided.',
+            'Start GPS tracking',
+          )) {
+        return;
+      }
+    }
+    if (!mounted) return;
+    setState(() => gpsLabel = 'Checking GPS before start…');
+    final origin = await position();
+    if (!mounted ||
+        bike?.id != activeId ||
+        stops.isEmpty ||
+        stops.last != selected ||
+        destination(rideArea!) != target) {
+      return;
+    }
+    if (origin == null ||
+        origin.accuracy > 30 ||
+        !origin.longitude.isFinite ||
+        !origin.latitude.isFinite ||
+        DateTime.now().difference(origin.timestamp).abs() >
+            const Duration(seconds: 12)) {
+      here = null;
+      gpsLabel = 'A fresh GPS fix within 30 m is needed. Tap to retry.';
+      message('Ride not started. Wait for a stronger GPS signal.');
+      return;
+    }
     await WakelockPlus.toggle(enable: prefs['awake'] != false);
 
     moving = false;
@@ -679,8 +740,8 @@ class _DashboardState extends State<Dashboard> {
     speed = 0;
     warned = false;
     track.clear();
-    last = null;
-    status = 'Waiting for GPS · Foreground ride only';
+    last = origin;
+    status = 'GPS tracking · Foreground ride only';
     gps =
         Geolocator.getPositionStream(
           locationSettings: const LocationSettings(
@@ -690,6 +751,7 @@ class _DashboardState extends State<Dashboard> {
         ).listen(
           updateRide,
           onError: (Object error) {
+            pauseGuidance();
             if (mounted) {
               setState(() {
                 last = null;
@@ -712,6 +774,7 @@ class _DashboardState extends State<Dashboard> {
     }
     if (last != null && !p.timestamp.isAfter(last!.timestamp)) return;
     if (!p.accuracy.isFinite || p.accuracy <= 0 || p.accuracy > 30) {
+      pauseGuidance();
       setState(() {
         last = null;
         moving = false;
@@ -759,6 +822,17 @@ class _DashboardState extends State<Dashboard> {
       }
     }
     last = p;
+    final guide = guidance;
+    if (guide != null) {
+      final hadRoute = guide.route != null;
+      guide.update(
+        (lat: p.latitude, lon: p.longitude),
+        p.accuracy,
+        speed > 5 ? p.heading : -1,
+      );
+      if (hadRoute && guide.route == null) unawaited(speech.stop());
+      if (guide.voice != null) demoSpeak(guide.voice!);
+    }
     final f = bike!.fuel;
     if (f != null && km >= f.usableKm && !warned) {
       warned = true;
@@ -780,6 +854,8 @@ class _DashboardState extends State<Dashboard> {
   Future<void> end() async {
     if (moving || !riding) return;
     watchdog?.cancel();
+    pauseGuidance();
+    guidance = null;
     await gps?.cancel();
     gps = null;
     await WakelockPlus.disable();
@@ -796,6 +872,9 @@ class _DashboardState extends State<Dashboard> {
       });
     }
     active.ride(km);
+    stops.clear();
+    focusDestination = false;
+    revision++;
     started = null;
     track.clear();
     last = null;
@@ -1024,12 +1103,27 @@ class _DashboardState extends State<Dashboard> {
               }),
             ),
           ),
+          if (bike != null && target != null)
+            if (here == null || locating)
+              FilledButton.icon(
+                onPressed: locating || working
+                    ? null
+                    : () => perform(() => locate()),
+                icon: const Icon(Icons.my_location),
+                label: const Text('Use GPS'),
+              )
+            else
+              action(
+                phrase('Start ride', 'Simulan ang biyahe', 'Start biyahe'),
+                Icons.play_circle_fill,
+                start,
+              ),
           const Text(
             'Approximate pin · No verified route or turn guidance',
             style: TextStyle(color: Colors.amber),
           ),
         ] else
-          const Text('Hold the map to drop a destination pin.'),
+          const Text('Choose a destination or hold the map to drop a pin.'),
         if (!covered ||
             stops.isNotEmpty && (target == null || !area.metro.covers(target)))
           TextButton(
@@ -1251,14 +1345,6 @@ class _DashboardState extends State<Dashboard> {
               minHeight: 5,
             ),
           const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: action(
-              phrase('Start ride', 'Simulan ang biyahe', 'Start biyahe'),
-              Icons.play_circle_fill,
-              start,
-            ),
-          ),
         ],
       ),
     );
@@ -1543,6 +1629,7 @@ class _DashboardState extends State<Dashboard> {
       final range = bike?.fuel?.usableKm;
       return RideView(
         atlas: rideArea!.metro,
+        guidance: simulation ? null : guidance,
         targetName: stops.isEmpty ? null : stops.last.split(" · ").first,
         target: simulation ? null : destination(rideArea!),
         fix: last == null ? null : (lat: last!.latitude, lon: last!.longitude),
@@ -1643,7 +1730,7 @@ class _DashboardState extends State<Dashboard> {
                   else
                     mapPanel(area),
                   const Text(
-                    '© OpenStreetMap contributors · openstreetmap.org/copyright',
+                    '© OpenMapTiles · © OpenStreetMap contributors',
                     style: TextStyle(fontSize: 11),
                   ),
                 ],

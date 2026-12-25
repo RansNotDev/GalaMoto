@@ -42,6 +42,8 @@ void main() {
       MaterialApp(home: CavitePicker({'Trece Martires'})),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.text('USB'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('✓ C3'));
     await tester.pump();
     expect(find.textContaining('0 selected'), findsOneWidget);

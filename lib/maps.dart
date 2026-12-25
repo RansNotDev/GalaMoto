@@ -1,3 +1,5 @@
+import 'direct_map.dart';
+
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'cavite.dart';
@@ -54,6 +56,19 @@ Future<Metro> loadMaps() async {
       continue;
     }
   }
+  for (final r in cavite) {
+    try {
+      final file = File('${(await mapFile(r)).path}.phone');
+      if (await file.exists()) {
+        atlas.layers['${r.name} online map'] = await compute(PhoneMap.read, (
+          r.detail,
+          await file.readAsBytes(),
+        ));
+      }
+    } on Exception {
+      continue;
+    }
+  }
   return atlas;
 }
 
@@ -67,14 +82,50 @@ class MapDownloads extends StatefulWidget {
 class _Downloads extends State<MapDownloads> {
   Region? busy;
   Future<void> choose() async {
-    final picked = await Navigator.push<List<Region>>(
+    final picked = await Navigator.push<(List<Region>, bool)>(
       context,
       MaterialPageRoute(
         builder: (_) => CavitePicker(widget.atlas.layers.keys.toSet()),
       ),
     );
     if (picked == null) return;
-    for (final r in picked) {
+    if (picked.$2) {
+      final source = PhoneMap();
+      try {
+        for (final r in picked.$1) {
+          if (!mounted) break;
+          setState(() {
+            busy = r;
+            error = null;
+            progress = 0;
+          });
+          final bytes = await source.fetch(r.detail, (value) {
+            if (mounted) setState(() => progress = value);
+          });
+          final layer = await compute(PhoneMap.read, (r.detail, bytes));
+          final path = '${(await mapFile(r)).path}.phone';
+          final temp = File('$path.part');
+          try {
+            await temp.writeAsBytes(bytes, flush: true);
+            await temp.rename(path);
+          } finally {
+            if (await temp.exists()) await temp.delete();
+          }
+          widget.atlas.layers['${r.name} online map'] = layer;
+        }
+      } on FormatException catch (e) {
+        error = e.message;
+      } on FileSystemException {
+        error = 'Check phone storage.';
+      } catch (_) {
+        error = 'Download interrupted. Saved maps retained. Check internet and retry.';
+      } finally {
+        source.client.close(force: true);
+        if (mounted) setState(() => busy = null);
+      }
+      return;
+    }
+    for (final r in picked.$1) {
       if (!mounted) return;
       await install(r, true);
       if (error != null) break;
@@ -142,7 +193,7 @@ class _Downloads extends State<MapDownloads> {
     }
   }
 
-  Future<void> remove(Region r) async {
+  Future<void> remove(Region r, {bool direct = false}) async {
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -166,9 +217,11 @@ class _Downloads extends State<MapDownloads> {
       error = null;
     });
     try {
-      final file = await mapFile(r);
+      final file = direct
+          ? File('${(await mapFile(r)).path}.phone')
+          : await mapFile(r);
       if (await file.exists()) await file.delete();
-      widget.atlas.layers.remove(r.name);
+      widget.atlas.layers.remove(direct ? '${r.name} online map' : r.name);
     } on FileSystemException {
       error = 'Could not remove map.';
     } finally {
@@ -196,7 +249,24 @@ class _Downloads extends State<MapDownloads> {
               icon: const Icon(Icons.crop_free),
               label: const Text('Select Cavite coverage'),
             ),
-            if (busy != null) LinearProgressIndicator(value: progress),
+            if (busy != null) ...[
+              Text('Downloading ${busy!.name}'),
+              LinearProgressIndicator(value: progress),
+            ],
+            for (final r in cavite.where(
+              (r) => widget.atlas.layers.containsKey('${r.name} online map'),
+            ))
+              ListTile(
+                title: Text('${r.name} · Downloaded'),
+                subtitle: const Text('OpenFreeMap · Available offline'),
+                trailing: IconButton(
+                  tooltip: 'Remove phone map',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: busy == null
+                      ? () => remove(r, direct: true)
+                      : null,
+                ),
+              ),
             if (error != null)
               Text(
                 error!,
@@ -274,11 +344,11 @@ class _Downloads extends State<MapDownloads> {
 
             const SizedBox(height: 10),
             const Text(
-              'Connect your PC with the GalaMoto map tool running, or import a saved .gmap file. No mobile data required.',
+              'Cavite sections download directly. Full regional packs still use USB or file import.',
             ),
             const SizedBox(height: 12),
             const Text(
-              '© OpenStreetMap contributors · Geofabrik · ODbL 1.0\nopenstreetmap.org/copyright',
+              'OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors · Geofabrik · ODbL 1.0\nopenstreetmap.org/copyright',
             ),
           ],
         ),

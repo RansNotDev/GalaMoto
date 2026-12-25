@@ -94,7 +94,13 @@ class Metro {
     for (int i = x - 1; i <= x + 1; i++) {
       for (int j = y - 1; j <= y + 1; j++) {
         final key = '$i,$j';
-        final source = index.containsKey(key)
+        final phone = layers.entries.where(
+          (e) =>
+              e.key.endsWith(" online map") && e.value.index.containsKey(key),
+        );
+        final source = phone.isNotEmpty
+            ? phone.first.value
+            : index.containsKey(key)
             ? this
             : layers.values.firstWhere(
                 (l) => l.index.containsKey(key),

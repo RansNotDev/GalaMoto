@@ -53,6 +53,14 @@ void main() {
     expect(find.text('Your location'), findsOneWidget);
     expect(find.textContaining('Winner X'), findsOneWidget);
     expect(find.text('RANGE KM'), findsOneWidget);
+    expect(find.text('Start ride'), findsNothing);
+    await tester.longPressAt(const Offset(160, 150));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Use GPS'), findsOneWidget);
+    expect(find.text('Start ride'), findsNothing);
+    await tester.tap(find.byTooltip('Clear destination'));
+    await tester.pumpAndSettle();
+    expect(find.text('Use GPS'), findsNothing);
     await tester.tap(find.text('Where to?'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Rizal Park Manila');

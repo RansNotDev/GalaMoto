@@ -92,3 +92,13 @@ Use Where to? for street names, mapped fuel stations or decimal latitude and lon
 Trece Martires center (C3) is bundled. Offline maps > Select Cavite coverage shows major roads and selectable sections roughly 9 km across. Pinch to zoom, tap the desired sections and download from the Windows USB helper. The map includes surrounding towns and is not a municipal boundary. The whole CALABARZON pack already includes these areas. Coverage is for viewing, search and ride tracking. Street proximity is approximate. No road or turn is approved by this map.
 
 Generate the sections from the pinned CALABARZON pack using python tool/cavite.py followed by the pack folder. This also regenerates the built-in map, overview and hash catalog. The same ODbL terms and OpenStreetMap attribution apply. Run tool/serve_maps.py with that folder as before. Online search now includes the fixed Trece town center as a ranking hint, never the rider's GPS coordinates.
+
+## Direct maps and guidance (0.2.6)
+
+Open Offline maps > Select Cavite coverage > Internet. Tap C3 for Trece center or select adjacent sections, then Download to phone. Wi-Fi or mobile data is used only after tapping download. The server receives tile coordinates for the area. Each selection uses a single sequential connection and under 3,000 tiles and 50 MB. If interrupted, completed sections stay installed. Removing a phone layer restores the built-in or imported fallback. Whole regional imports are separate.
+
+OpenFreeMap https://openfreemap.org/ provides vector data © OpenMapTiles https://openmaptiles.org/ and © OpenStreetMap contributors https://www.openstreetmap.org/copyright. Downloaded tiles are display data only. HTTPS authenticates the source and local checksums detect file damage. No public service uptime is assumed.
+
+Actual turn guidance stays disabled until a reviewed Trece package exists. assets/trece_reviews.json intentionally has no approved roads. The build accepts only the app-bundled network, never a downloaded display map as route authority. A future owner-reviewed build requires explicit directed ordinary road permissions, independently approved turns and a UTC validity window of at most 30 days. Review current traffic orders, motorcycle access, ramp exclusions, intersections and geometry before release. The current GPS matcher is experimental, handles one destination, and has only been exercised on synthetic roads. It must be field validated before relying on it. No real-world access claims are made.
+
+Run flutter test with LIVE_MAP=1 to exercise the real C3 download. The standard suite uses no public map service.
