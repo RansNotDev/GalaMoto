@@ -28,7 +28,9 @@ import 'bike_dialog.dart';
 import 'fuel.dart';
 import 'garage.dart';
 
-const localTest = !kReleaseMode && bool.fromEnvironment('LOCAL_TEST');
+const personal = bool.fromEnvironment('PERSONAL');
+const localGarage =
+    personal || (!kReleaseMode && bool.fromEnvironment('LOCAL_TEST'));
 const accentRed = Color(0xffff4957);
 const red = Color(0xffd52531);
 const park = LatLng(14.5825, 120.9785);
@@ -68,23 +70,23 @@ class _GalaMotoState extends State<GalaMoto> {
   @override
   void initState() {
     super.initState();
-    if (!localTest) enter(false);
+    if (personal || !localGarage) enter(false);
   }
 
   Future<void> enter(bool interactive) async {
     setState(() => busy = true);
     try {
-      final rider = localTest
+      final rider = localGarage
           ? await Garage.open('test-only-offline-v1')
           : await account.open(interactive: interactive);
-      if (localTest &&
+      if (localGarage &&
           rider?.settings['lock'] == true &&
           !await account.unlock()) {
         return;
       }
       garage = rider;
     } catch (_) {
-      info = localTest
+      info = localGarage
           ? 'Could not open local storage. Check free space and device lock.'
           : 'Sign-in unavailable. Check Firebase configuration, your connection and device lock.';
     } finally {
@@ -155,8 +157,8 @@ class _GalaMotoState extends State<GalaMoto> {
                         child: Text(
                           busy
                               ? 'Opening…'
-                              : localTest
-                              ? 'Open local test garage'
+                              : localGarage
+                              ? 'Open my garage'
                               : 'Continue with Google',
                         ),
                       ),
@@ -381,7 +383,7 @@ class _DashboardState extends State<Dashboard> {
     );
   }
 
-  bool get onlineLookup => prefs['lookup'] != false;
+  bool get onlineLookup => prefs['lookup'] == true;
   Future<void> editBike([Bike? old]) async {
     final input = await showDialog<({String brand, String model})>(
       context: context,
@@ -556,6 +558,11 @@ class _DashboardState extends State<Dashboard> {
   @override
   void initState() {
     super.initState();
+    if (personal) {
+      widget.area.then((area) {
+        if (mounted) searchIndex ??= prepareSearch(area);
+      }, onError: (Object _) {});
+    }
     unawaited(locate(automatic: true));
   }
 
@@ -1011,13 +1018,13 @@ class _DashboardState extends State<Dashboard> {
       return;
     }
     if (!await confirm(
-      localTest ? 'Delete test garage?' : 'Delete account?',
+      localGarage ? 'Delete local garage?' : 'Delete account?',
       'Permanently delete this account and all its private data on this phone? Exported copies are kept.',
       'Delete',
     )) {
       return;
     }
-    if (localTest) {
+    if (localGarage) {
       await db.erase();
     } else {
       await widget.account.delete(db);
@@ -1025,21 +1032,33 @@ class _DashboardState extends State<Dashboard> {
     widget.leave();
   }
 
-  Future<void> pickStop(OfflineArea area, {bool add = false}) async {
+  Future<PlaceIndex>? searchIndex;
+  Future<PlaceIndex> prepareSearch(OfflineArea area) {
     final atlas = area.metro;
-    final places = <String, routing.Point>{
-      'Trece Martires, Cavite': trecePoint,
-      for (final name in atlas.streetNames) name: atlas.point(name)!,
-      for (final entry in area.streets.names.entries)
-        if (entry.value.isNotEmpty)
-          entry.key: area.streets.points[entry.value.first]!,
-      for (final layer in [atlas, ...atlas.layers.values])
-        for (final station in layer.stations)
-          pinLabel(station.point, station.name): station.point,
-    };
+    final input = (
+      [
+        ('', atlas.streets, atlas.stations),
+        for (final l in atlas.layers.entries)
+          (l.key, l.value.streets, l.value.stations),
+      ],
+      {
+        for (final e in area.streets.names.entries)
+          if (e.value.isNotEmpty) e.key: area.streets.points[e.value.first]!,
+      },
+    );
+    return kDebugMode
+        ? Future.value(buildPlaces(input))
+        : compute(buildPlaces, input);
+  }
+
+  Future<void> pickStop(OfflineArea area, {bool add = false}) async {
+    final index = await (searchIndex ??= prepareSearch(area));
+    if (!mounted) return;
     final selected = await Navigator.push<String>(
       context,
-      MaterialPageRoute(builder: (_) => WhereTo(places, here)),
+      MaterialPageRoute(
+        builder: (_) => WhereTo(index.places, here, index: index),
+      ),
     );
     if (mounted && selected != null) selectPin(selected, add: add);
   }
@@ -1433,6 +1452,8 @@ class _DashboardState extends State<Dashboard> {
       context,
       MaterialPageRoute(builder: (_) => MapDownloads(area.metro)),
     );
+    area.metro.invalidate();
+    searchIndex = null;
     revision++;
   }
 
@@ -1605,21 +1626,21 @@ class _DashboardState extends State<Dashboard> {
     toggle('Night map during evening rides', 'nightMap', initial: true),
     toggle('Avoid highways', 'highways', initial: true),
     toggle('Avoid tolls', 'tolls', initial: true),
-    toggle('Online motorcycle lookup', 'lookup', initial: true),
+    toggle('Online motorcycle lookup', 'lookup'),
     title('Private data'),
     toggle('Device lock on opening', 'lock'),
     action('Export backup', Icons.file_upload, exportData),
     action('Import backup', Icons.file_download, importData),
     OutlinedButton(
       onPressed: () => perform(() async {
-        if (!localTest) await widget.account.signOut();
+        if (!localGarage) await widget.account.signOut();
         widget.leave();
       }),
-      child: const Text(localTest ? 'Close test garage' : 'Sign out'),
+      child: const Text(localGarage ? 'Close garage' : 'Sign out'),
     ),
     TextButton(
       onPressed: () => perform(removeAccount),
-      child: const Text(localTest ? 'Delete test garage' : 'Delete account'),
+      child: const Text(localGarage ? 'Delete local garage' : 'Delete account'),
     ),
   ];
   @override
@@ -1657,7 +1678,7 @@ class _DashboardState extends State<Dashboard> {
           style: TextStyle(fontWeight: FontWeight.w900),
         ),
         actions: [
-          if (localTest) const Text('LOCAL TEST  '),
+          if (localGarage && !personal) const Text('LOCAL TEST  '),
           if (tab < 2 && !moving)
             IconButton(
               tooltip: "Offline maps",

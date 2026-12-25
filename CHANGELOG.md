@@ -1,5 +1,11 @@
 # GalaMoto for Android
 
+## 1.0.0 · Personal Android build
+
+- Open the existing local garage with its device lock preferences.
+- Decode road tiles in the background, reuse search indexes and avoid repeated street lookups while stationary.
+- Restrict the cleartext map helper exception to loopback explicitly.
+
 ## 0.2.7 · Destination first
 
 - Select a destination using Where to? or a long press. The phone supplies the starting point.

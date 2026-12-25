@@ -51,6 +51,16 @@ void main() {
     await tester.pump();
     expect(find.textContaining('1 selected'), findsOneWidget);
   });
+  test('cached maps preserve road geometry and discard removed sections',() async{
+    final local=Metro.decode(File('assets/metro.bin').readAsBytesSync());
+    local.layers['Trece Martires']=Metro.decode(File('assets/trece.bin').readAsBytesSync());
+    final baseline=local.roads(trecePoint);
+    expect(await local.loadRoads(trecePoint),baseline);
+    expect(await local.loadRoads(trecePoint),baseline);
+    local.layers.clear();
+    local.invalidate();
+    expect(await local.loadRoads(trecePoint),isEmpty);
+  });
   test('reject incomplete packs', () async {
     await expectLater(
       checkedMap((regions.first, Uint8List(8))),

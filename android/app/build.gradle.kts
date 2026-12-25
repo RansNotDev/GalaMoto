@@ -4,9 +4,13 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Preserve the installed garage and maps on personal upgrades.
+val personalBuild = providers.gradleProperty("dart-defines").orNull.orEmpty().split(",").any {
+    it == "UEVSU09OQUw9dHJ1ZQ=="
+}
 android {
     buildTypes {
-        configureEach { if (name == "debug" || name == "profile") applicationIdSuffix = ".test" }
+        configureEach { if (personalBuild || name == "debug" || name == "profile") applicationIdSuffix = ".test" }
     }
     namespace = "ph.galamoto.galamoto"
     compileSdk = flutter.compileSdkVersion

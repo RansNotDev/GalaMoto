@@ -31,10 +31,44 @@ String gapLabel(Point a, Point b) {
   return '${m < 1000 ? "${m.round()} m" : "${(m / 1000).toStringAsFixed(1)} km"} straight-line';
 }
 
+typedef PlaceIndex = ({
+  Map<String, Point> places,
+  List<String> labels,
+  List<String> lower,
+});
+typedef PlaceInput = (
+  List<(String, Map<String, dynamic>, List<Station>)>,
+  Map<String, Point>,
+);
+PlaceIndex buildPlaces(PlaceInput input) {
+  final places = <String, Point>{'Trece Martires, Cavite': trecePoint};
+  for (final (name, streets, stations) in input.$1) {
+    final suffix = name.isEmpty ? '' : ' · $name';
+    for (final e in streets.entries) {
+      final pair = e.value;
+      places['${e.key}$suffix'] = (
+        lat: pair[1] / 100000 as double,
+        lon: pair[0] / 100000 as double,
+      );
+    }
+    for (final station in stations) {
+      places[pinLabel(station.point, station.name)] = station.point;
+    }
+  }
+  places.addAll(input.$2);
+  final labels = places.keys.toList();
+  return (
+    places: places,
+    labels: labels,
+    lower: labels.map((e) => e.toLowerCase()).toList(),
+  );
+}
+
 class WhereTo extends StatefulWidget {
   final Map<String, Point> places;
   final Point? here;
-  const WhereTo(this.places, this.here, {super.key});
+  final PlaceIndex? index;
+  const WhereTo(this.places, this.here, {super.key, this.index});
   @override
   State<WhereTo> createState() => _Search();
 }
@@ -89,8 +123,7 @@ class _Search extends State<WhereTo> {
       loading = true;
       info = 'Searching…';
     });
-    final client = HttpClient()
-      ..userAgent = 'GalaMoto/0.2.3 Android personal test';
+    final client = HttpClient()..userAgent = 'GalaMoto/1.0 Android personal';
     try {
       final req = await client
           .getUrl(
@@ -125,8 +158,9 @@ class _Search extends State<WhereTo> {
     }
   }
 
-  late final labels = widget.places.keys.toList();
-  late final lower = labels.map((s) => s.toLowerCase()).toList();
+  late final labels = widget.index?.labels ?? widget.places.keys.toList();
+  late final lower =
+      widget.index?.lower ?? labels.map((s) => s.toLowerCase()).toList();
   List<String> results = [];
   String query = '';
   @override
@@ -140,29 +174,28 @@ class _Search extends State<WhereTo> {
     info = '';
     query = text.trim().toLowerCase();
     final terms = query.split(RegExp(r'\s+'));
-    final first = <String>[], others = <String>[];
+    final groups = List.generate(8, (_) => <String>[]);
+    final exact = <String>[];
     final pin = coordinates(query);
-    if (pin != null) first.add(pinLabel(pin));
+    if (pin != null) exact.add(pinLabel(pin));
     for (int i = 0; i < labels.length; i++) {
-      if (lower[i] == query) {
-        first.insert(0, labels[i]);
-      } else if (lower[i].startsWith(query)) {
-        first.add(labels[i]);
-      } else if (terms.every(lower[i].contains)) {
-        others.add(labels[i]);
+      final text = lower[i];
+      if (text == query) {
+        exact.add(labels[i]);
+        continue;
       }
+      final prefix = text.startsWith(query);
+      if (!prefix && !terms.every(text.contains)) continue;
+      final rank = text.contains('trece martires')
+          ? 0
+          : text.contains('cavite')
+          ? 1
+          : text.contains('calabarzon')
+          ? 2
+          : 3;
+      groups[(prefix ? 0 : 4) + rank].add(labels[i]);
     }
-    int rank(String label) => label.contains('Trece Martires')
-        ? 0
-        : label.contains('Cavite')
-        ? 1
-        : label.contains('CALABARZON')
-        ? 2
-        : 3;
-    results = [
-      for (final group in [first, others])
-        for (int i = 0; i < 4; i++) ...group.where((label) => rank(label) == i),
-    ];
+    results = [...exact, for (final g in groups) ...g];
   }
 
   @override
@@ -267,6 +300,7 @@ class _LocalMap extends State<LocalMap> {
     lon: (center.lon + d.dx / xUnit).clamp(-180.0, 180.0),
   );
   String? cell;
+  int requestId = 0;
   List<List<dynamic>> lines = [];
   List<Station> stations = [];
   @override
@@ -283,7 +317,10 @@ class _LocalMap extends State<LocalMap> {
     final key = widget.atlas.cell(center);
     if (key != cell) {
       cell = key;
-      lines = widget.atlas.roads(center);
+      final request = ++requestId;
+      widget.atlas.loadRoads(center).then((data) {
+        if (mounted && request == requestId) setState(() => lines = data);
+      });
       stations = widget.atlas.nearby(center);
     }
     return LayoutBuilder(
@@ -309,20 +346,22 @@ class _LocalMap extends State<LocalMap> {
                 }),
                 onLongPressStart: (e) =>
                     widget.drop(offset(e.localPosition - origin)),
-                child: CustomPaint(
-                  painter: StreetPainter(
-                    center: center,
-                    scale: zoom,
-                    heading: 0,
-                    north: true,
-                    night: true,
-                    valid: false,
-                    lines: lines,
-                    stations: stations,
-                    training: null,
-                    route: null,
-                    leg: 0,
-                    trace: const [],
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: StreetPainter(
+                      center: center,
+                      scale: zoom,
+                      heading: 0,
+                      north: true,
+                      night: true,
+                      valid: false,
+                      lines: lines,
+                      stations: stations,
+                      training: null,
+                      route: null,
+                      leg: 0,
+                      trace: const [],
+                    ),
                   ),
                 ),
               ),

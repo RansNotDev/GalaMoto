@@ -92,7 +92,8 @@ class _RideViewState extends State<RideView> {
   List<List<dynamic>> roads = [];
   List<Station> stations = [];
   double course = 0;
-  Point? previous;
+  Point? previous, streetFix;
+  String? streetLabel;
   bool get arrived => route != null && leg >= route!.roads.length;
   @override
   void initState() {
@@ -128,7 +129,13 @@ class _RideViewState extends State<RideView> {
     final next = widget.atlas.cell(point);
     if (next == tile) return;
     tile = next;
-    roads = widget.atlas.roads(point);
+    widget.atlas.loadRoads(point).then((data) {
+      if (mounted && tile == next){
+        setState(() {
+          roads = data;
+          streetFix = null;
+        });}
+    });
     stations = widget.atlas.nearby(point);
   }
 
@@ -245,7 +252,11 @@ class _RideViewState extends State<RideView> {
         : '${(distance(p, widget.target!) / 1000).toStringAsFixed(2)} km straight-line · No guidance';
     final double scale =
         zoom * (landscape ? 1.0 : 1.35) * (widget.speed > 60 ? 0.72 : 1.0);
-    final roadName = demo || !valid || !covered ? null : nearStreet(p, roads);
+    if (!demo && valid && covered && streetFix != p) {
+      streetFix = p;
+      streetLabel = nearStreet(p, roads);
+    }
+    final roadName = demo || !valid || !covered ? null : streetLabel;
     final stats = FittedBox(
       fit: BoxFit.scaleDown,
       child: Row(
@@ -618,7 +629,20 @@ class StreetPainter extends CustomPainter {
     final roads = List.generate(5, (_) => Path());
     final labels = <String, Offset>{};
     final region = bounds.inflate(40);
+    final radius =
+        math.sqrt(size.width * size.width + size.height * size.height) * .65 +
+        50;
+    final dxLimit = radius / lonUnit * 100000, dyLimit = radius / unit * 100000;
+    final cx = center.lon * 100000, cy = center.lat * 100000;
     for (final row in lines) {
+      if (row.length == 6) {
+        final x = row[2] - cx, y = row[3] - cy;
+        if ((x > dxLimit && row[4] - cx > dxLimit) ||
+            (x < -dxLimit && row[4] - cx < -dxLimit) ||
+            (y > dyLimit && row[5] - cy > dyLimit) ||
+            (y < -dyLimit && row[5] - cy < -dyLimit)){
+          continue;}
+      }
       final level = row[0] as int;
       if (level == 0 && scale < .95) continue;
       final path = roads[level];

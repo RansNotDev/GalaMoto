@@ -1,6 +1,10 @@
-# GalaMoto · Android test build
+# GalaMoto for Android
 
-This is a local development preview for a stationary rider. Live navigation stays locked until valid, reviewed road, turn and vehicle data are available.
+## Personal release
+
+Build with `flutter build apk --release --target-platform android-arm64 --dart-define=PERSONAL=true`. Keep the same local signing key and install over the previous app to retain the garage and downloads. This private build uses the legacy .test application ID and debug certificate. Do not distribute it publicly.
+
+The garage stays on this device. Google sign-in is pending. Online searches and downloads use data when enabled. Live navigation stays locked until valid, reviewed road, turn and vehicle data are available. GPS tracking alone does not verify a route.
 
 ## Windows setup
 

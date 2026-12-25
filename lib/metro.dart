@@ -79,17 +79,47 @@ class Metro {
   bool covers(Point p) =>
       index.containsKey(cell(p)) ||
       layers.values.any((layer) => layer.covers(p));
-  List<Station> nearby(Point p) {
-    final near = {
-      ...stations,
-      for (final layer in layers.values) ...layer.stations,
-    }.where((item) => distance(item.point, p) < 2500).toList();
-    near.sort((a, b) => distance(a.point, p).compareTo(distance(b.point, p)));
-    return near;
+  late final _fuelGrid = _groupFuel();
+  Map<String, List<Station>> _groupFuel() {
+    final result = <String, List<Station>>{};
+    for (final station in stations) {
+      (result[cell(station.point)] ??= []).add(station);
+    }
+    return result;
   }
 
-  List<List<dynamic>> roads(Point p) {
-    final lines = <List<dynamic>>[];
+  List<Station> nearby(Point p) {
+    final near = <Station>{};
+    final x = (p.lon * 100).floor(), y = (p.lat * 100).floor();
+    for (int i = x - 3; i <= x + 3; i++) {
+      for (int j = y - 3; j <= y + 3; j++) {
+        final key = '$i,$j';
+        for (final layer in [this, ...layers.values]) {
+          final items = layer._fuelGrid[key];
+          if (items != null) near.addAll(items);
+        }
+      }
+    }
+    final sorted = near.where((s) => distance(p, s.point) < 2500).toList();
+    sorted.sort((a, b) => distance(p, a.point).compareTo(distance(p, b.point)));
+    return sorted;
+  }
+
+  final _cache = <String, List<List<dynamic>>>{};
+  static Map<String, List<List<dynamic>>> _decodeCells(
+    Map<String, Uint8List> tiles,
+  ) {
+    return tiles.map(
+      (k, v) => MapEntry(
+        k,
+        (jsonDecode(utf8.decode(gzip.decode(v))) as List).cast<List<dynamic>>(),
+      ),
+    );
+  }
+
+  void clearCache() => _cache.clear();
+  Map<String, Uint8List> _blocks(Point p) {
+    final blocks = <String, Uint8List>{};
     final x = (p.lon * 100).floor(), y = (p.lat * 100).floor();
     for (int i = x - 1; i <= x + 1; i++) {
       for (int j = y - 1; j <= y + 1; j++) {
@@ -110,17 +140,46 @@ class Metro {
         if (bounds == null) continue;
         final offset = bounds[0] as int;
         final length = bounds[1] as int;
-        final tile = Uint8List.sublistView(
+        blocks[key] = Uint8List.sublistView(
           source.payload,
           offset,
           offset + length,
         );
-        lines.addAll(
-          (jsonDecode(utf8.decode(gzip.decode(tile))) as List)
-              .cast<List<dynamic>>(),
-        );
       }
     }
-    return lines;
+    return blocks;
+  }
+
+  List<List<dynamic>> roads(Point p) =>
+      _decodeCells(_blocks(p)).values.expand((rows) => rows).toList();
+  int generation = 0;
+  void invalidate() {
+    generation++;
+    clearCache();
+  }
+
+  Future<List<List<dynamic>>> loadRoads(Point p) async {
+    final stamp = generation;
+    final ready = <String, List<List<dynamic>>>{};
+    final todo = <String, Uint8List>{};
+    for (final entry in _blocks(p).entries) {
+      final cached = _cache.remove(entry.key);
+      if (cached != null) {
+        ready[entry.key] = cached;
+        _cache[entry.key] = cached;
+      } else {
+        todo[entry.key] = Uint8List.fromList(entry.value);
+      }
+    }
+    if (todo.isNotEmpty) {
+      final decoded = await compute(_decodeCells, todo);
+      if (stamp != generation) return [];
+      ready.addAll(decoded);
+      _cache.addAll(decoded);
+      while (_cache.length > 24) {
+        _cache.remove(_cache.keys.first);
+      }
+    }
+    return ready.values.expand((rows) => rows).toList(growable: false);
   }
 }
