@@ -72,7 +72,7 @@ Open Plan or Settings and select Offline maps. Metro Manila is bundled. Install 
 
 Press Ctrl+C to disconnect. The helper binds only to loopback and forwards port 18745 over adb. No public server or billing account is needed. File size and SHA-256 must match the catalog pinned in the installed app. Replacements require an updated app catalog. Removal preserves personal data. Maps are public geographic data shared across accounts on the device.
 
-The regional packs are rectangular road extracts with overlapping edges. Coverage depends on OpenStreetMap. Street pins are samples, and some names repeat. The home preview still shows Rizal Park. Search streets or use the GPS ride view to see other areas. These files do not certify turn or expressway access.
+The regional packs are rectangular road extracts with overlapping edges. Coverage depends on OpenStreetMap. Street pins are samples, and some names repeat. Home and Plan use the downloaded maps. Without a GPS fix or destination, the labelled preview defaults to Rizal Park. These files do not certify turn or expressway access.
 
 Source for both .gmap files is the 23 December 2026 Philippines extract from Geofabrik. Both are derived databases under ODbL 1.0 with the same attribution and licence links as metro.bin. Rebuild using the extracted GeoPackage.
 
@@ -80,3 +80,9 @@ Source for both .gmap files is the 23 December 2026 Philippines extract from Geo
     python tool/metro.py philippines.gpkg calabarzon.gmap calabarzon
 
 Set GALAMOTO_PACKS to the folder containing both .gmap files to include regional coverage and integrity tests in flutter test.
+
+## Where to? (0.2.2)
+
+Tap Your location to request GPS. With permission already granted, the dashboard tries automatically. A blue dot shows a recent fix and expires after one minute. Tap the crosshair to refresh. The map supports pinch zoom and panning.
+
+Use Where to? for street names, mapped fuel stations or decimal latitude and longitude. Hold a spot to drop a pin. Search replaces the final destination. Plan > Add stop appends another stop. Tap the destination to recenter. Straight-line distance is for orientation only. Free ride shows the destination when in view and offers no directions. Typing searches locally. In 0.2.3 Search online sends the confirmed query to Photon over HTTPS, without attaching GPS, profile or trip data. The service sees the network address. For personal tests only, observe https://github.com/komoot/photon#demo-server. Online results are approximate OpenStreetMap pins. Road guidance remains blocked.

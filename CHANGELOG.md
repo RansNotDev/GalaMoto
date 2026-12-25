@@ -1,5 +1,16 @@
 # GalaMoto for Android
 
+## 0.2.3 · Rider dashboard
+
+- Add active bike, mileage, fuel and estimated range with a high-contrast ride control.
+- Offer confirmed online Philippine place search with offline fallback.
+
+## 0.2.2 · Where to?
+
+- Search offline on Home and Plan, or hold the map to drop a pin.
+- Recenter on a recent GPS fix or the destination. Show straight-line distance on the dashboard and during free rides.
+- Keep routing blocked for unverified roads and turns.
+
 ## 0.2.1 · Regional maps
 
 - Open Offline maps from Plan or Settings to download from a USB-connected PC, import or remove Bulacan and CALABARZON packs.

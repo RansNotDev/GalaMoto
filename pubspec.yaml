@@ -1,7 +1,7 @@
 name: galamoto
 description: "Offline motorcycle travel companion for the Philippines."
 publish_to: 'none'
-version: 0.2.1+4
+version: 0.2.3+6
 
 environment:
   sdk: ^3.14.4

@@ -13,7 +13,7 @@ const homePoint = (lat: 14.5825, lon: 120.9785);
 
 class RideView extends StatefulWidget {
   final Metro atlas;
-  final Point? fix;
+  final Point? fix, target;
   final double heading, speed, km;
   final double? range;
   final String status;
@@ -27,6 +27,7 @@ class RideView extends StatefulWidget {
     super.key,
     required this.atlas,
     required this.fix,
+    this.target,
     required this.heading,
     required this.speed,
     required this.km,
@@ -190,7 +191,11 @@ class _RideViewState extends State<RideView> {
         ? widget.status
         : !covered
         ? 'No local streets · Guidance unavailable'
-        : 'GPS tracking · No turn guidance';
+        : widget.target == null
+        ? 'GPS tracking · No turn guidance'
+        : !widget.atlas.covers(widget.target!)
+        ? 'Pin outside map · No guidance'
+        : '${(distance(p, widget.target!) / 1000).toStringAsFixed(2)} km straight-line · No guidance';
     final double scale =
         zoom * (landscape ? 1.0 : 1.35) * (widget.speed > 60 ? 0.72 : 1.0);
     final stats = FittedBox(
@@ -236,6 +241,7 @@ class _RideViewState extends State<RideView> {
                     child: CustomPaint(
                       painter: StreetPainter(
                         center: p,
+                        target: widget.target,
                         scale: scale,
                         heading: angle,
                         north: north,
@@ -475,7 +481,9 @@ class StreetPainter extends CustomPainter {
   final Journey? route;
   final int leg;
   final List<List<double>> trace;
+  final Point? target;
   StreetPainter({
+    this.target,
     required this.center,
     required this.scale,
     required this.heading,
@@ -492,6 +500,8 @@ class StreetPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(StreetPainter old) =>
+      old.target != target ||
+      old.lines != lines ||
       old.center != center ||
       old.heading != heading ||
       old.scale != scale ||
@@ -661,6 +671,11 @@ class StreetPainter extends CustomPainter {
       }
       occupied.add(rect);
       label.paint(canvas, rect.topLeft + const Offset(3, 3));
+    }
+    if (valid && target != null) {
+      final pin = xy(target!);
+      canvas.drawCircle(pin, 12, Paint()..color = Colors.white);
+      canvas.drawCircle(pin, 9, Paint()..color = const Color(0xffcf2030));
     }
     if (valid) {
       canvas.drawCircle(origin, 32, Paint()..color = const Color(0x330069ec));

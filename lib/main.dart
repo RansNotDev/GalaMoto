@@ -1,4 +1,5 @@
 import 'maps.dart';
+import 'where_to.dart';
 
 import 'dart:async';
 import 'dart:io';
@@ -24,6 +25,7 @@ import 'fuel.dart';
 import 'garage.dart';
 
 const localTest = !kReleaseMode && bool.fromEnvironment('LOCAL_TEST');
+const lime = Color(0xffccfa62);
 const red = Color(0xffd52531);
 const park = LatLng(14.5825, 120.9785);
 
@@ -74,9 +76,9 @@ class _GalaMotoState extends State<GalaMoto> {
   @override
   Widget build(BuildContext context) {
     final scheme = ColorScheme.fromSeed(
-      seedColor: red,
+      seedColor: lime,
       brightness: Brightness.dark,
-    ).copyWith(primary: const Color(0xffff9095));
+    ).copyWith(primary: lime);
     return MaterialApp(
       title: 'GalaMoto',
       debugShowCheckedModeBanner: false,
@@ -85,8 +87,8 @@ class _GalaMotoState extends State<GalaMoto> {
         scaffoldBackgroundColor: const Color(0xff111316),
         filledButtonTheme: FilledButtonThemeData(
           style: FilledButton.styleFrom(
-            backgroundColor: red,
-            foregroundColor: Colors.white,
+            backgroundColor: lime,
+            foregroundColor: ink,
             minimumSize: const Size(96, 54),
           ),
         ),
@@ -169,8 +171,8 @@ class _DashboardState extends State<Dashboard> {
   int tab = 0;
   int memoriesMode = 0;
   MapLibreMapController? map;
-  bool mapReady = false;
-  String status = 'Rizal Park · Offline sample';
+
+  String status = '';
   final stops = <String>[];
   StreamSubscription<Position>? gps;
   final speech = FlutterTts();
@@ -199,8 +201,10 @@ class _DashboardState extends State<Dashboard> {
   Future<void> simulate() async {
     rideArea = await widget.area;
     simulation = true;
+    here = null;
+    gpsLabel = "Tap to use GPS";
+    expiry?.cancel();
     started = DateTime.now();
-    mapReady = false;
   }
 
   Future<void> finishRide() async {
@@ -211,7 +215,6 @@ class _DashboardState extends State<Dashboard> {
     } else {
       await end();
     }
-    mapReady = false;
   }
 
   void demoSpeak(String text) {
@@ -232,6 +235,7 @@ class _DashboardState extends State<Dashboard> {
 
   @override
   void dispose() {
+    expiry?.cancel();
     watchdog?.cancel();
     gps?.cancel();
     speech.stop();
@@ -509,48 +513,95 @@ class _DashboardState extends State<Dashboard> {
     }
   }
 
-  Future<void> showFix() async {
-    final p = await position();
-    if (p == null) {
-      status = 'GPS unavailable or weak. Check location access.';
-      return;
-    }
-    if (p.latitude < 14.572 ||
-        p.latitude > 14.593 ||
-        p.longitude < 120.969 ||
-        p.longitude > 120.992) {
-      final area = await widget.area;
-      final here = (lat: p.latitude, lon: p.longitude);
-      if (area.metro.covers(here) && mounted) {
-        status = 'Offline location';
-        await Navigator.push<void>(
-          context,
-          MaterialPageRoute(
-            builder: (_) => StreetPreview(
-              atlas: area.metro,
-              center: here,
-              title: 'Your location',
-            ),
-          ),
-        );
+  routing.Point? here;
+  bool focusDestination = false, locating = false;
+  int revision = 0;
+  String gpsLabel = 'Tap to use GPS';
+  Timer? expiry;
+  @override
+  void initState() {
+    super.initState();
+    unawaited(locate(automatic: true));
+  }
+
+  Future<void> locate({bool automatic = false}) async {
+    if (locating || riding) return;
+    setState(() {
+      locating = true;
+      if (!automatic) {
+        focusDestination = false;
+        revision++;
+      }
+      gpsLabel = 'Finding your location…';
+    });
+    try {
+      final access = await Geolocator.checkPermission();
+      if (automatic &&
+          access != LocationPermission.whileInUse &&
+          access != LocationPermission.always) {
+        gpsLabel = 'Tap to use GPS';
         return;
       }
-      status = 'Outside the downloaded area. Guidance unavailable.';
-      return;
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        here = null;
+        gpsLabel = 'Turn on phone location, then retry';
+        return;
+      }
+      final p = await position();
+      if (!mounted || riding) return;
+      if (p == null ||
+          DateTime.now().difference(p.timestamp).abs() >
+              const Duration(seconds: 30)) {
+        here = null;
+        final perm = await Geolocator.checkPermission();
+        gpsLabel = perm == LocationPermission.deniedForever
+            ? 'Allow location in Android settings'
+            : perm == LocationPermission.denied
+            ? 'Location denied · Tap to retry'
+            : 'Weak GPS · Tap to retry';
+        return;
+      }
+      here = (lat: p.latitude, lon: p.longitude);
+      gpsLabel = 'GPS snapshot · ±${p.accuracy.round()} m';
+      expiry?.cancel();
+      expiry = Timer(const Duration(seconds: 60), () {
+        if (mounted) {
+          setState(() {
+            here = null;
+            gpsLabel = 'GPS expired · Tap to refresh';
+          });
+          if (tab < 2 &&
+              !riding &&
+              ModalRoute.of(context)?.isCurrent == true &&
+              WidgetsBinding.instance.lifecycleState ==
+                  AppLifecycleState.resumed) {
+            unawaited(locate(automatic: true));
+          }
+        }
+      });
+    } catch (_) {
+      here = null;
+      gpsLabel = 'GPS unavailable · Tap to retry';
+    } finally {
+      if (mounted) setState(() => locating = false);
     }
-    final target = LatLng(p.latitude, p.longitude);
-    await map?.clearCircles();
-    await map?.addCircle(
-      CircleOptions(
-        geometry: target,
-        circleRadius: 9,
-        circleColor: '#0067da',
-        circleStrokeColor: '#ffffff',
-        circleStrokeWidth: 3,
-      ),
-    );
-    await map?.animateCamera(CameraUpdate.newLatLngZoom(target, 16));
-    status = 'GPS snapshot · ±${p.accuracy.round()} m';
+  }
+
+  routing.Point? destination(OfflineArea area) {
+    if (stops.isEmpty) return null;
+    final label = stops.last;
+    final ids = area.streets.names[label];
+    if (ids != null && ids.isNotEmpty) return area.streets.points[ids.first];
+    return area.metro.point(label) ?? coordinates(label);
+  }
+
+  void selectPin(String name, {bool add = false}) {
+    setState(() {
+      if (!add && stops.isNotEmpty) stops.removeLast();
+      stops.add(name);
+      focusDestination = true;
+      revision++;
+    });
   }
 
   Future<void> announce(String en, String fil, String mix) async {
@@ -585,7 +636,7 @@ class _DashboardState extends State<Dashboard> {
     }
     rideArea = await widget.area;
     await WakelockPlus.toggle(enable: prefs['awake'] != false);
-    mapReady = false;
+
     moving = false;
     outside = false;
     lastGood = DateTime.now();
@@ -596,6 +647,9 @@ class _DashboardState extends State<Dashboard> {
         lostFix();
       }
     });
+    here = null;
+    gpsLabel = "Tap to use GPS";
+    expiry?.cancel();
     started = DateTime.now();
     km = 0;
     speed = 0;
@@ -868,87 +922,96 @@ class _DashboardState extends State<Dashboard> {
     widget.leave();
   }
 
-  Future<void> pickStop(OfflineArea area) async {
-    final names = {
-      ...area.streets.names.keys,
-      ...area.metro.streetNames,
-    }.toList()..sort();
-    var filter = '';
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, refresh) {
-          final options = names
-              .where((s) => s.toLowerCase().contains(filter.toLowerCase()))
-              .toList();
-          return SafeArea(
-            child: Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.viewInsetsOf(ctx).bottom,
-              ),
-              child: SizedBox(
-                height: MediaQuery.sizeOf(ctx).height * .46,
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: TextField(
-                        autofocus: true,
-                        decoration: const InputDecoration(
-                          hintText: 'Search downloaded streets',
-                        ),
-                        onChanged: (s) => refresh(() => filter = s),
-                      ),
-                    ),
-                    Expanded(
-                      child: ListView.builder(
-                        itemCount: options.length,
-                        itemBuilder: (ctx, i) => ListTile(
-                          title: Text(options[i]),
-                          onTap: () => Navigator.pop(ctx, options[i]),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
+  Future<void> pickStop(OfflineArea area, {bool add = false}) async {
+    final atlas = area.metro;
+    final places = <String, routing.Point>{
+      for (final name in atlas.streetNames) name: atlas.point(name)!,
+      for (final entry in area.streets.names.entries)
+        if (entry.value.isNotEmpty)
+          entry.key: area.streets.points[entry.value.first]!,
+      for (final layer in [atlas, ...atlas.layers.values])
+        for (final station in layer.stations)
+          pinLabel(station.point, station.name): station.point,
+    };
+    final selected = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => WhereTo(places, here)),
     );
-    if (selected == null) return;
-    stops.add(selected);
-    final points = area.streets.names[selected];
-    if (points == null) {
-      final target = area.metro.point(selected);
-      if (target != null && mounted) {
-        await Navigator.push<void>(
-          context,
-          MaterialPageRoute(
-            builder: (_) => StreetPreview(
-              atlas: area.metro,
-              center: target,
-              title: selected,
+    if (mounted && selected != null) selectPin(selected, add: add);
+  }
+
+  Widget planner(OfflineArea area) {
+    final target = destination(area);
+    final covered = here == null || area.metro.covers(here!);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            alignment: Alignment.centerLeft,
+            backgroundColor: Colors.white,
+            foregroundColor: ink,
+          ),
+          onPressed: working ? null : () => perform(() => pickStop(area)),
+          icon: const Icon(Icons.search, size: 26),
+          label: Text(
+            phrase('Where to?', 'Saan ka pupunta?', 'Saan tayo?'),
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.my_location, color: Color(0xff50bfff)),
+          title: const Text('Your location'),
+          subtitle: Text(
+            covered ? gpsLabel : 'Outside offline coverage · No guidance',
+          ),
+          trailing: const Icon(Icons.refresh),
+          onTap: locating ? null : () => locate(),
+        ),
+        if (stops.isNotEmpty) ...[
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.location_pin, color: Color(0xffff596a)),
+            title: Text(
+              stops.last,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              target == null || !area.metro.covers(target)
+                  ? 'Map unavailable for this pin'
+                  : here == null
+                  ? 'Destination preview'
+                  : gapLabel(here!, target),
+            ),
+            onTap: () => setState(() {
+              focusDestination = true;
+              revision++;
+            }),
+            trailing: IconButton(
+              tooltip: 'Clear destination',
+              icon: const Icon(Icons.close),
+              onPressed: () => setState(() {
+                stops.removeLast();
+                focusDestination = stops.isNotEmpty;
+                revision++;
+              }),
             ),
           ),
-        );
-      }
-      return;
-    }
-    final node = points.first;
-    final point = area.streets.points[node]!;
-    final target = LatLng(point.lat, point.lon);
-    await map?.animateCamera(CameraUpdate.newLatLngZoom(target, 16));
-    await map?.addCircle(
-      CircleOptions(
-        geometry: target,
-        circleRadius: 8,
-        circleColor: '#d52531',
-        circleStrokeColor: '#ffffff',
-        circleStrokeWidth: 2,
-      ),
+          const Text(
+            'Approximate pin · No verified route or turn guidance',
+            style: TextStyle(color: Colors.amber),
+          ),
+        ] else
+          const Text('Hold the map to drop a destination pin.'),
+        if (!covered ||
+            stops.isNotEmpty && (target == null || !area.metro.covers(target)))
+          TextButton(
+            onPressed: () => perform(maps),
+            child: const Text('Manage offline coverage'),
+          ),
+      ],
     );
   }
 
@@ -1014,7 +1077,7 @@ class _DashboardState extends State<Dashboard> {
         },
         onStyleLoadedCallback: () async {
           if (!mounted) return;
-          setState(() => mapReady = true);
+
           if (tab == 3) {
             for (final item in db.memories) {
               if (item['lat'] != null) {
@@ -1094,22 +1157,99 @@ class _DashboardState extends State<Dashboard> {
     );
   }
 
+  Widget cockpit(Bike b) {
+    Widget stat(String label, String value) => Expanded(
+      child: Column(
+        children: [
+          FittedBox(
+            child: Text(
+              value,
+              style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w900),
+            ),
+          ),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xffbec6c1),
+              fontSize: 11,
+              letterSpacing: 1,
+            ),
+          ),
+        ],
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        border: Border.all(color: const Color(0xff3a413f)),
+        borderRadius: BorderRadius.circular(24),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xff26312e), Color(0xff121717)],
+        ),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.two_wheeler, color: lime, size: 34),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  b.label,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 19,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => setState(() => tab = 2),
+                child: const Text('Change'),
+              ),
+            ],
+          ),
+          const Divider(height: 24),
+          Row(
+            children: [
+              stat('KM', b.km.toStringAsFixed(1)),
+              stat('FUEL L', b.fuel?.afterRide(0).toStringAsFixed(1) ?? '—'),
+              stat('RANGE KM', b.fuel?.usableKm.floor().toString() ?? '—'),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (b.fuel != null)
+            LinearProgressIndicator(
+              value: (b.fuel!.afterRide(0) / b.fuel!.tank).clamp(0, 1),
+              color: lime,
+              minHeight: 5,
+            ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: action(
+              phrase('Start ride', 'Simulan ang biyahe', 'Start biyahe'),
+              Icons.play_circle_fill,
+              start,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   List<Widget> home() => [
     if (riding)
       Text(
         '${speed.round()} km/h   ${km.toStringAsFixed(1)} km',
         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 29),
       ),
-    Text(status),
-    if (bike != null) fuelCard(bike!),
+    if (status.startsWith('Ride ended')) Text(status),
+    if (bike != null) cockpit(bike!),
     if (bike == null)
       action('Add motorcycle', Icons.two_wheeler, () => editBike())
     else if (!riding) ...[
-      action(
-        phrase('Start ride', 'Simulan ang biyahe', 'Start biyahe'),
-        Icons.play_arrow,
-        start,
-      ),
       const Text(
         'Foreground tracking only. Keep the app open. No turn guidance.',
       ),
@@ -1182,6 +1322,7 @@ class _DashboardState extends State<Dashboard> {
       context,
       MaterialPageRoute(builder: (_) => MapDownloads(area.metro)),
     );
+    revision++;
   }
 
   List<Widget> navigation(OfflineArea area) => [
@@ -1216,7 +1357,7 @@ class _DashboardState extends State<Dashboard> {
           ],
         ),
       ),
-    action('Search streets', Icons.search, () => pickStop(area)),
+    action('Add stop', Icons.add_location_alt, () => pickStop(area, add: true)),
     if (stops.length >= 2) routeCheck(area),
     if (stops.isNotEmpty) ...[
       TextButton(
@@ -1377,6 +1518,7 @@ class _DashboardState extends State<Dashboard> {
       final range = bike?.fuel?.usableKm;
       return RideView(
         atlas: rideArea!.metro,
+        target: simulation ? null : destination(rideArea!),
         fix: last == null ? null : (lat: last!.latitude, lon: last!.longitude),
         heading: last?.heading ?? 0,
         speed: speed,
@@ -1396,17 +1538,18 @@ class _DashboardState extends State<Dashboard> {
     final showMap = tab < 2 || tab == 3 && memoriesMode == 1;
     return Scaffold(
       appBar: AppBar(
-        leading: const Icon(Icons.explore, color: red, size: 34),
+        leading: const Icon(Icons.explore, color: lime, size: 34),
         title: const Text(
           'GalaMoto',
           style: TextStyle(fontWeight: FontWeight.w900),
         ),
         actions: [
           if (localTest) const Text('LOCAL TEST  '),
-          if (showMap && !moving)
+          if (tab < 2 && !moving)
             IconButton(
-              onPressed: mapReady && !working ? () => perform(showFix) : null,
-              icon: const Icon(Icons.my_location),
+              tooltip: "Offline maps",
+              onPressed: working ? null : () => perform(maps),
+              icon: const Icon(Icons.download_for_offline_outlined),
             ),
         ],
       ),
@@ -1416,7 +1559,6 @@ class _DashboardState extends State<Dashboard> {
               selectedIndex: tab,
               onDestinationSelected: (i) => setState(() {
                 tab = i;
-                mapReady = false;
               }),
               destinations: const [
                 NavigationDestination(
@@ -1455,7 +1597,25 @@ class _DashboardState extends State<Dashboard> {
             return Column(
               children: [
                 if (showMap) ...[
-                  mapPanel(area),
+                  if (tab < 2)
+                    SizedBox(
+                      height: MediaQuery.sizeOf(context).height * .26,
+                      child: LocalMap(
+                        atlas: area.metro,
+                        here: here,
+                        target: destination(area),
+                        focus:
+                            (focusDestination ? destination(area) : here) ??
+                            here ??
+                            destination(area) ??
+                            homePoint,
+                        revision: revision,
+                        drop: (p) => selectPin(pinLabel(p)),
+                        locate: () => locate(),
+                      ),
+                    )
+                  else
+                    mapPanel(area),
                   const Text(
                     '© OpenStreetMap contributors · openstreetmap.org/copyright',
                     style: TextStyle(fontSize: 11),
@@ -1464,8 +1624,10 @@ class _DashboardState extends State<Dashboard> {
                 if (working) const LinearProgressIndicator(),
                 Expanded(
                   child: ListView(
+                    key: ValueKey(tab),
                     padding: const EdgeInsets.all(14),
                     children: [
+                      if (tab < 2) planner(area),
                       for (final row in switch (tab) {
                         0 => home(),
                         1 => navigation(area),
