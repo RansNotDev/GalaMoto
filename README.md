@@ -1,3 +1,5 @@
+# GalaMoto
+
 <p align="center"><img src="assets/galamoto.jpeg" width="132" alt="GalaMoto motorcycle and winding road logo"></p>
 
 # GalaMoto
