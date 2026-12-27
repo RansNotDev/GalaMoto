@@ -1,5 +1,10 @@
 # GalaMoto for Android
 
+## 1.0.1 - Map gestures and ride camera
+
+- Double-tap a spot on Home to zoom in. Pinch zoom keeps the focal point under your fingers.
+- Change the ride map scale gradually between 40 and 80 km/h.
+
 ## 1.0.0 · Personal Android build
 
 - Open the existing local garage with its device lock preferences.

@@ -40,6 +40,10 @@ String? nearStreet(Point p, List<List<dynamic>> roads) {
   return name;
 }
 
+// Gradually widen the visible area instead of jumping at 60 km/h.
+double rideZoomFactor(double speed) =>
+    speed.isFinite ? 1.0 - .28 * ((speed - 40) / 40).clamp(0.0, 1.0) : 1.0;
+
 class RideView extends StatefulWidget {
   final Metro atlas;
   final Point? fix, target;
@@ -130,11 +134,12 @@ class _RideViewState extends State<RideView> {
     if (next == tile) return;
     tile = next;
     widget.atlas.loadRoads(point).then((data) {
-      if (mounted && tile == next){
+      if (mounted && tile == next) {
         setState(() {
           roads = data;
           streetFix = null;
-        });}
+        });
+      }
     });
     stations = widget.atlas.nearby(point);
   }
@@ -251,7 +256,7 @@ class _RideViewState extends State<RideView> {
         ? 'Pin outside map · No guidance'
         : '${(distance(p, widget.target!) / 1000).toStringAsFixed(2)} km straight-line · No guidance';
     final double scale =
-        zoom * (landscape ? 1.0 : 1.35) * (widget.speed > 60 ? 0.72 : 1.0);
+        zoom * (landscape ? 1.0 : 1.35) * rideZoomFactor(widget.speed);
     if (!demo && valid && covered && streetFix != p) {
       streetFix = p;
       streetLabel = nearStreet(p, roads);
@@ -640,8 +645,9 @@ class StreetPainter extends CustomPainter {
         if ((x > dxLimit && row[4] - cx > dxLimit) ||
             (x < -dxLimit && row[4] - cx < -dxLimit) ||
             (y > dyLimit && row[5] - cy > dyLimit) ||
-            (y < -dyLimit && row[5] - cy < -dyLimit)){
-          continue;}
+            (y < -dyLimit && row[5] - cy < -dyLimit)) {
+          continue;
+        }
       }
       final level = row[0] as int;
       if (level == 0 && scale < .95) continue;

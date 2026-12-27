@@ -7,6 +7,11 @@ import 'package:galamoto/ride_view.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  test('ride camera widens gradually around 60 km/h', () {
+    expect(rideZoomFactor(0), 1);
+    expect(rideZoomFactor(120), closeTo(.72, .0001));
+    expect(rideZoomFactor(59) - rideZoomFactor(61), closeTo(.014, .0001));
+  });
   test('Photon results keep PH pins and longitude latitude order', () {
     final items = photonResults(
       '{"features":[{"properties":{"name":"Rizal Park","countrycode":"PH"},"geometry":{"coordinates":[120.98,14.58]}},{"properties":{"countrycode":"US"}}]}',
@@ -83,5 +88,16 @@ void main() {
     expect(clicked, isTrue);
     await tester.longPressAt(const Offset(400, 312));
     expect(lat, closeTo(homePoint.lat, .00001));
+    const spot = Offset(530, 205);
+    await tester.longPressAt(spot);
+    final before = lat!;
+    await tester.tapAt(spot);
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tapAt(spot);
+    await tester.pumpAndSettle();
+    await tester.longPressAt(spot);
+    expect(lat, closeTo(before, .000001));
+    await tester.longPressAt(const Offset(400, 312));
+    expect(lat, closeTo((homePoint.lat + before) / 2, .000001));
   });
 }

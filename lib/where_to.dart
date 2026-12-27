@@ -299,6 +299,19 @@ class _LocalMap extends State<LocalMap> {
     lat: (center.lat - d.dy / (111195 * zoom)).clamp(-85.0, 85.0),
     lon: (center.lon + d.dx / xUnit).clamp(-180.0, 180.0),
   );
+  Offset doubleTapAt = Offset.zero;
+
+  void transformMap(Offset focal, Offset delta, double next) {
+    final anchor = offset(focal - delta);
+    zoom = next.clamp(.5, 3.5);
+    final lat = (anchor.lat + focal.dy / (111195 * zoom)).clamp(-85.0, 85.0);
+    final unit = 111195 * zoom * math.cos(lat * math.pi / 180);
+    center = (
+      lat: lat,
+      lon: (anchor.lon - focal.dx / unit).clamp(-180.0, 180.0),
+    );
+  }
+
   String? cell;
   int requestId = 0;
   List<List<dynamic>> lines = [];
@@ -339,11 +352,19 @@ class _LocalMap extends State<LocalMap> {
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
+                onDoubleTapDown: (e) => doubleTapAt = e.localPosition,
+                onDoubleTap: () => setState(
+                  () =>
+                      transformMap(doubleTapAt - origin, Offset.zero, zoom * 2),
+                ),
                 onScaleStart: (_) => base = zoom,
-                onScaleUpdate: (e) => setState(() {
-                  center = offset(-e.focalPointDelta);
-                  zoom = (base * e.scale).clamp(.5, 3.5);
-                }),
+                onScaleUpdate: (e) => setState(
+                  () => transformMap(
+                    e.localFocalPoint - origin,
+                    e.focalPointDelta,
+                    base * e.scale,
+                  ),
+                ),
                 onLongPressStart: (e) =>
                     widget.drop(offset(e.localPosition - origin)),
                 child: RepaintBoundary(
