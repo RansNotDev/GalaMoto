@@ -1,9 +1,22 @@
 # GalaMoto for Android
 
-## 1.0.1 - Map gestures and ride camera
+## 1.0.1 - Map gestures and ride camera (Android build 12)
 
-- Double-tap a spot on Home to zoom in. Pinch zoom keeps the focal point under your fingers.
-- Change the ride map scale gradually between 40 and 80 km/h.
+### Added
+
+- Double-tap the Home map to zoom in on the tapped location.
+- Added regression tests for zoom anchoring and camera scale near 60 km/h.
+
+### Changed
+
+- Pinch zoom now keeps the selected map point under your fingers as you pan and zoom.
+- Ride camera scale adjusts gradually from 40 to 80 km/h, removing the abrupt switch at 60 km/h.
+
+### Verification
+
+- Static analysis passed and all 30 automated tests passed.
+- On a realme C75x, one map pan and two dashboard scrolls produced 348 frame intervals, all under 17 ms. Median frame times were similar to 1.0.0. One cold launch took 2.38 seconds, up from 1.87 seconds. See the [comparison](README.md#performance-on-the-realme-c75x).
+- Road testing remains pending. Live guidance and rerouting stay disabled without verified road and turn permissions.
 
 ## 1.0.0 · Personal Android build
 

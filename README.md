@@ -6,7 +6,25 @@
 
 [Build guide](DEVELOPMENT.md) | [Change history](CHANGELOG.md) | [Roadmap](#roadmap) | [Report an issue](https://github.com/RansNotDev/GalaMoto/issues)
 
-> **1.0.0 personal build** | Live turn instructions and rerouting are disabled. The bundled street maps lack verified road and turn permissions. The navigation demo uses fictional streets. Never follow it on the road.
+> **1.0.1 personal build** | Live turn instructions and rerouting are disabled. The bundled street maps lack verified road and turn permissions. The navigation demo uses fictional streets. Never follow it on the road.
+
+## New in 1.0.1
+
+- **Home map** - Double-tap a spot to zoom in. Pinch to change scale while keeping the same location under your fingers.
+- **Ride camera** - The view widens gradually as speed rises from 40 to 80 km/h and narrows as you slow down. This removes the sudden zoom change when crossing 60 km/h.
+
+### Performance on the realme C75x
+
+We repeated one map pan and two dashboard scrolls on each Android build.
+
+| Measurement | 1.0.0 | 1.0.1 |
+| --- | ---: | ---: |
+| Frame intervals sampled | 331 | 348 |
+| Median interval for each gesture | 8.32 ms | 8.32 ms |
+| Intervals over 33.4 ms | 0 | 0 |
+| Cold launch (one run) | 1.87 s | 2.38 s |
+
+Rendering stayed comparable in these short checks. The single cold launch was slower on 1.0.1. Repeated launches and on-road testing are still needed to assess startup and ride performance.
 
 ## What works today
 
@@ -64,7 +82,7 @@ The personal variant uses a local garage, the legacy Android application ID endi
 
 These are planned improvements without release dates.
 
-- **Performance** - Measure dashboard scrolling, map panning, cold starts and long rides on midrange Android hardware. Validate slow-speed distance recording and interrupted backup recovery.
+- **Performance** - Repeat cold starts and measure sustained map performance during longer rides on midrange Android hardware. Validate slow-speed distance recording and interrupted backup recovery.
 - **Verified navigation** - Review a Trece corridor, validate directed road segments and turns, then field-check voice guidance and rerouting. Keep unknown routes blocked. Require verified model eligibility for expressway access and exclude sub-400 cc motorcycles.
 - **Coverage** - Extend direct downloads, show map freshness and warn about missing sections before departure.
 - **Fuel planning** - Compare route alternatives, detours and estimated consumption. Warn before the last reachable fuel stop.
